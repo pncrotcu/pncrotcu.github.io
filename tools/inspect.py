@@ -252,3 +252,12 @@ if "tzcmp" in TXT.split():  # date-typed time vs a later text time on the same r
             out = [(b, round(t(x) - t(r[H.index(b)]), 1)) for b in bs if t(r[H.index(b)]) is not None]
             nb = [round(t(x) - t(v[j][H.index(a)]), 1) for j in (i, i + 2) if 0 < j < len(v) and t(v[j][H.index(a)]) is not None]
             print("tzcmp", name, "row", i + 1, "vs same row:", out, "vs rows before/after:", nb, "hour-of-day(Manila):", int((t(x) + 8) % 24))
+
+if "mq" in TXT.split():
+    from collections import Counter as _C
+    v = post({"admin": "export", "key": k, "sheet": "Mail Queue"}).get("v") or []
+    H = [str(h) for h in v[0]] if v else []
+    if "STATUS" in H:
+        j = H.index("STATUS"); print("\nMail Queue status:", dict(_C(str(r[j]) for r in v[1:])))
+        q = H.index("QUEUED ON") if "QUEUED ON" in H else 1
+        print(" WAITING by day:", dict(_C(str(r[q])[:10] if not isinstance(r[q], dict) else "date" for r in v[1:] if str(r[j]) == "WAITING")))
