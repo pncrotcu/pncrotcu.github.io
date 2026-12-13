@@ -19,6 +19,7 @@ jobs:
         run: |
           U="https://$PROJECT_ID.supabase.co/functions/v1/api?forceFunctionRegion=ap-southeast-1"
           python3 tools/inspect.py 2>&1 | PID="$PROJECT_ID" perl -pe 's/\Q$ENV{PID}\E/***/g' > /tmp/out.txt || true
+          if [ "$PROJECT_ID" = "eibacyfgqyhnbgynirqr" ]; then echo "PROJECT CHECK: SAME as eibacyfgqyhnbgynirqr" >> /tmp/out.txt; else echo "PROJECT CHECK: DIFFERENT from eibacyfgqyhnbgynirqr" >> /tmp/out.txt; fi
           mkdir -p /tmp/st && cd /tmp/st && git init -q && cp /tmp/out.txt status.txt && date -u >> status.txt
           git config user.name "github-actions"; git config user.email "github-actions@users.noreply.github.com"
           git add status.txt && git commit -qm "inspect" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:inspect-status
