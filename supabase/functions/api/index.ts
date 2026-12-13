@@ -2,6 +2,7 @@
 // The web page and the camera scanner page send {fn, args} here, the same way they called Apps Script before.
 import postgres from 'npm:postgres@3.4.5';
 import nodemailer from 'npm:nodemailer@6.9.16';
+import { encodeBase64, decodeBase64 } from 'jsr:@std/encoding@1/base64';
 import { Runner } from './runtime.js';
 import { enc, dec } from './gas.js';
 import { create, FNS } from './app.js';
@@ -44,8 +45,58 @@ const storage = SUPABASE_URL ? {
 
 // ---------- Email (Gmail with an App Password) ----------
 let tx: any = null;
-async function mailer(m: any) {
-  if (!env.MAIL_OK) return;
+// every send is counted; the last error is kept (no addresses) so the Admin can see why emails do not go out
+async function mailNote(ok: boolean, err?: string) {
+  try {
+    const day = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10), k = (ok ? 'OK|' : 'ERR|') + day;
+    await sql`insert into gs_kv (scope, k, v) values ('M', ${k}, '1') on conflict (scope, k) do update set v = (coalesce(gs_kv.v, '0')::int + 1)::text`;
+    if (!ok) await sql`insert into gs_kv (scope, k, v) values ('M', 'LASTERR', ${new Date().toISOString() + ' ' + String(err || '').replace(/[\w.+-]+@[\w.-]+/g, '<email>').slice(0, 300)}) on conflict (scope, k) do update set v = excluded.v`;
+  } catch (_) { /* never stop an email because of the counter */ }
+}
+// An email that Gmail refuses (wrong password, Gmail down, limit) is kept and sent again by the 15-minute job, so nothing is lost.
+function mailPack(m: any) {
+  const bl = (x: any) => x && x.bytes ? { n: x.getName ? x.getName() : (x.name || 'file'), t: x.type || x.getContentType?.() || 'application/octet-stream', b: encodeBase64(x.bytes) } : null;
+  const att = [].concat(m.attachments || []).map(bl).filter(Boolean), inl: any = {};
+  for (const [k, v] of Object.entries(m.inlineImages || {})) { const x = bl(v); if (x) inl[k] = x; }
+  const o: any = { to: m.to, cc: m.cc, bcc: m.bcc, replyTo: m.replyTo, name: m.name, subject: m.subject, body: m.body, htmlBody: m.htmlBody, att, inl };
+  let js = JSON.stringify(o); if (js.length > 4000000) { o.att = []; js = JSON.stringify(o); }
+  return js;
+}
+function mailUnpack(js: string) {
+  const o = JSON.parse(js), mk = (x: any) => ({ bytes: decodeBase64(x.b), type: x.t, getName: () => x.n });
+  const inl: any = {}; for (const [k, v] of Object.entries(o.inl || {})) inl[k] = mk(v);
+  return { ...o, attachments: (o.att || []).map(mk), inlineImages: inl };
+}
+async function mailKeep(m: any, err: string) {
+  try { await sql`insert into gs_kv (scope, k, v) values ('MQ', ${Date.now() + '-' + crypto.randomUUID().slice(0, 8)}, ${mailPack(m)})`; } catch (e: any) { console.error('mail keep failed', e && e.message, err); }
+}
+// Gmail blocks bursts as "suspicious": emails go out one at a time, a few seconds apart. When more than a few are waiting,
+// the rest are kept and sent by the 15-minute job (up to 30 each run), so a big batch (squads, notices) is spread out.
+let mChain: Promise<unknown> = Promise.resolve(), mPending = 0, mLast = 0;
+const MAIL_GAP = 4000, MAIL_NOW = 4;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+async function mailer(m: any, retry = false) {
+  if (!retry && mPending >= MAIL_NOW) { await mailKeep(m, 'spread out'); return; }
+  mPending++;
+  const job = mChain.then(async () => {
+    const w = MAIL_GAP - (Date.now() - mLast); if (w > 0) await sleep(w);
+    try { await mailer0(m); mLast = Date.now(); await mailNote(true); }
+    catch (e: any) { mLast = Date.now(); await mailNote(false, e && e.message); if (!retry) await mailKeep(m, String(e && e.message)); throw e; }
+  });
+  mChain = job.catch(() => {});
+  try { await job; } finally { mPending--; }
+}
+async function mailRetry() { // oldest first; stops at the first failure (Gmail still refusing)
+  const rows = await sql`select k, v from gs_kv where scope = 'MQ' order by k limit 25`; let sent = 0;
+  for (const r of rows) {
+    try { await mailer(mailUnpack(r.v), true); } catch (_) { break; }
+    await sql`delete from gs_kv where scope = 'MQ' and k = ${r.k}`; sent++;
+  }
+  const [{ n }] = await sql`select count(*)::int as n from gs_kv where scope = 'MQ'`;
+  return { sent, waiting: n };
+}
+async function mailer0(m: any) {
+  if (!env.MAIL_OK) throw new Error('Gmail is not set (GMAIL_USER / GMAIL_APP_PASSWORD secrets missing).');
   if (!tx) tx = nodemailer.createTransport({ host: 'smtp.gmail.com', port: 465, secure: true, auth: { user: E('GMAIL_USER'), pass: E('GMAIL_APP_PASSWORD') } });
   const att: any[] = [];
   for (const b of [].concat(m.attachments || [])) if (b) att.push({ filename: b.getName ? b.getName() || 'file' : 'file', content: b.bytes, contentType: b.type });
@@ -95,7 +146,18 @@ async function admin(b: any) {
       const [{ seq }] = await t`select nextval('gs_seq') as seq`;
       let [s] = await t`select sid, epoch from gs_sheet where name = ${name}`;
       if (!s) [s] = await t`insert into gs_sheet (name, pos, epoch, seq, nrows) values (${name}, coalesce((select max(pos) + 1 from gs_sheet), 0), 0, ${seq}, 0) returning sid, epoch`;
-      if (!b.append) await t`delete from gs_rows where sid = ${s.sid}`;
+      if (!b.append) {
+        // safety copy of the tab before it is replaced (Admin: restoreNew can put rows back from it)
+        const prev = await t`select r, v from gs_rows where sid = ${s.sid} order by r`;
+        if (prev.length > 1) {
+          const a: any[] = []; for (const x of prev) a[x.r] = x.v; for (let i = 0; i < a.length; i++) if (!a[i]) a[i] = [];
+          const gz = new Uint8Array(await new Response(new Blob([JSON.stringify({ [name]: a })]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
+          const bid = 'backup-' + crypto.randomUUID().replace(/-/g, '');
+          await storage.put(bid, gz, 'application/gzip');
+          await t`insert into gs_files (id, folder, name, mime, size) values (${bid}, ${'Backups'}, ${'Before import ' + name + ' ' + new Date().toISOString() + '.json.gz'}, ${'application/gzip'}, ${gz.length})`;
+        }
+        await t`delete from gs_rows where sid = ${s.sid}`;
+      }
       const start = b.append ? Number(b.start || 0) : 0;
       const all = rows.map((v, i) => ({ sid: s.sid, r: start + i, v: t.json((v || []).map((x: any) => enc(dec(x)))), seq })).filter((x) => x.v);
       for (let i = 0; i < all.length; i += 5000) await t`insert into gs_rows ${t(all.slice(i, i + 5000), 'sid', 'r', 'v', 'seq')}`;
@@ -121,6 +183,100 @@ async function admin(b: any) {
   }
   if (b.admin === 'delete') { await sql`delete from gs_sheet where name = ${b.sheet}`; return { v: { ok: true } }; }
   if (b.admin === 'setup') return call('setup', []);
+  if (b.admin === 'grades') { const out = await runner.run((inst: any) => inst.fns.updateGrades_(inst.fns.ss_())); return out.error ? { e: String((out.error && out.error.stack) || out.error).slice(0, 1500) } : { v: out.result }; }
+  if (b.admin === 'mailtest') { // sends one test email to the portal Gmail itself and tells what happened (no addresses shown)
+    let err = ''; try { await mailer({ to: E('GMAIL_USER'), subject: 'PNC portal email test', body: 'This is a test from the PNC ROTC portal server. If you see this, emails work.' }, true); } catch (e: any) { err = String(e && e.message || e).replace(/[\w.+-]+@[\w.-]+/g, '<email>').slice(0, 300); }
+    const st = await sql`select k, v from gs_kv where scope = 'M' order by k`; const [{ n: waiting }] = await sql`select count(*)::int as n from gs_kv where scope = 'MQ'`;
+    return { v: { mailOk: env.MAIL_OK, sent: !err, waiting, error: err, stats: st.map((x: any) => x.k + '=' + (x.k === 'LASTERR' ? String(x.v).replace(/[\w.+-]+@[\w.-]+/g, '<email>') : x.v)) } };
+  }
+  if (b.admin === 'photosToFiles') { const out = await runner.run((inst: any) => inst.fns.photosToFiles_(Number(b.max) || 120)); return out.error ? { e: msg(out.error) } : { v: out.result }; }
+  // Old log rows go to Google Drive as Excel (tools/ArchiveLogsToDrive.gs in the old Apps Script asks for them, saves the file, then says done)
+  if (b.admin === 'logArchive' || b.admin === 'logArchiveDone') {
+    const LOGS = ['Activity Log', 'Scan Log', 'Email Log', 'Error Log'], name = String(b.sheet || ''), before = String(b.before || '');
+    if (LOGS.indexOf(name) < 0) return { e: 'Only these logs: ' + LOGS.join(', ') };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(before)) return { e: 'before must be yyyy-mm-dd' };
+    const day = (x: any) => { if (x && typeof x === 'object' && '$d' in x) return new Date(Number(x.$d) + 8 * 3600000).toISOString().slice(0, 10); const s = String(x || ''); return /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : ''; };
+    const old = (v: any[]) => { const d = day(v && v[0]); return !!d && d < before; };
+    if (b.admin === 'logArchive') {
+      const [s] = await sql`select sid from gs_sheet where name = ${name}`; if (!s) return { v: { head: [], rows: [] } };
+      const rows = await sql`select r, v from gs_rows where sid = ${s.sid} order by r`; const head = rows.length && rows[0].r === 0 ? rows[0].v : [];
+      return { v: { head, rows: rows.filter((x: any) => x.r > 0 && old(x.v)).map((x: any) => x.v) } };
+    }
+    let n = 0;
+    await sql.begin(async (t: any) => {
+      await t`select pg_advisory_xact_lock(7701)`;
+      const [s] = await t`select sid from gs_sheet where name = ${name}`; if (!s) return;
+      const rows = await t`select r, v from gs_rows where sid = ${s.sid} order by r`; const a: any[] = []; for (const x of rows) a[x.r] = x.v; for (let i = 0; i < a.length; i++) if (!a[i]) a[i] = [];
+      const keep = a.filter((v, i) => i === 0 || !old(v)); n = a.length - keep.length; if (!n) return;
+      if (Number(b.count) !== n) throw new Error('The log changed (' + n + ' old rows now, ' + b.count + ' saved). Run it again.');
+      const [{ seq }] = await t`select nextval('gs_seq') as seq`;
+      await t`delete from gs_rows where sid = ${s.sid}`;
+      const all = keep.map((v, i) => ({ sid: s.sid, r: i, v: t.json(v), seq }));
+      for (let i = 0; i < all.length; i += 5000) await t`insert into gs_rows ${t(all.slice(i, i + 5000), 'sid', 'r', 'v', 'seq')}`;
+      await t`update gs_sheet set epoch = epoch + 1, seq = ${seq}, nrows = ${keep.length} where sid = ${s.sid}`;
+    });
+    return { v: { ok: true, removed: n } };
+  }
+  if (b.admin === 'backups') { const r = await sql`select id, name, size, created from gs_files where id like 'backup-%' order by created`; return { v: r.map((x: any) => ({ id: x.id, name: x.name, size: x.size, created: x.created })) }; }
+  if (b.admin === 'restoreNew') { // from a backup: puts back rows missing now and fills cells that are empty now (rows matched by key columns); nothing that has a value is changed or removed
+    const gz = await storage.get(String(b.id || ''));
+    const all = JSON.parse(await new Response(new Blob([gz as any]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+    const res: any = {}; const blank = (x: any) => x === '' || x === null || x === undefined;
+    for (const [name, keys] of Object.entries(b.sheets || {}) as [string, string[]][]) {
+      const old: any[][] = all[name] || []; if (old.length < 2) { res[name] = { backup: Math.max(old.length - 1, 0), added: 0, filled: 0 }; continue; }
+      await sql.begin(async (t: any) => {
+        await t`select pg_advisory_xact_lock(7701)`;
+        const [s] = await t`select sid from gs_sheet where name = ${name}`; if (!s) { res[name] = { e: 'no tab' }; return; }
+        const cur = await t`select r, v from gs_rows where sid = ${s.sid} order by r`;
+        const head: any[] = cur.length && cur[0].r === 0 ? cur[0].v : old[0];
+        const hs = head.map((h: any) => String(h).trim()), oh = old[0].map((h: any) => String(h).trim());
+        const pos = hs.map((h: string) => oh.indexOf(h)), kc = keys.map((k) => hs.indexOf(k));
+        if (kc.some((j) => j < 0)) { res[name] = { e: 'key column missing' }; return; }
+        const conv = (v: any[]) => pos.map((j: number) => (j < 0 ? '' : v[j] ?? ''));
+        const kOf = (v: any[]) => kc.map((j) => JSON.stringify(v[j] ?? '')).join('|');
+        const now = new Map<string, any>(); for (const x of cur) if (x.r > 0 && !kc.every((j) => blank((x.v || [])[j]))) now.set(kOf(x.v || []), x);
+        const add: any[][] = [], upd: any[] = []; let filled = 0;
+        for (const v0 of old.slice(1)) {
+          if (!v0) continue; const v = conv(v0); if (kc.every((j) => blank(v[j]))) continue;
+          const c = now.get(kOf(v));
+          if (!c) { add.push(v); now.set(kOf(v), { r: -1, v }); continue; }
+          if (c.r < 0) continue;
+          const nv = (c.v || []).slice(); let ch = false;
+          for (let j = 0; j < v.length; j++) if (blank(nv[j]) && !blank(v[j])) { nv[j] = v[j]; ch = true; filled++; }
+          if (ch) { c.v = nv; upd.push(c); }
+        }
+        if (!b.dry && (add.length || upd.length)) {
+          const [{ seq }] = await t`select nextval('gs_seq') as seq`;
+          for (const c of upd) await t`update gs_rows set v = ${t.json(c.v)}, seq = ${seq} where sid = ${s.sid} and r = ${c.r}`;
+          const [{ n }] = await t`select coalesce(max(r) + 1, 0) as n from gs_rows where sid = ${s.sid}`;
+          if (add.length) await t`insert into gs_rows ${t(add.map((v, i) => ({ sid: s.sid, r: Number(n) + i, v: t.json(v), seq })), 'sid', 'r', 'v', 'seq')}`;
+          await t`update gs_sheet set epoch = epoch + 1, seq = ${seq}, nrows = ${Number(n) + add.length} where sid = ${s.sid}`;
+        }
+        res[name] = { backup: old.length - 1, now: cur.length - 1, added: add.length, rowsFilled: upd.length, cellsFilled: filled, dry: !!b.dry };
+      });
+    }
+    return { v: res };
+  }
+  if (b.admin === 'shiftDates') { // moves the date-time cells ({$d}) of the given columns by N hours (fixes rows copied from a Sheet in another time zone); text dates are not touched
+    const res: any = {}; const H = Number(b.hours || 0) * 3600000;
+    for (const [name, cols] of Object.entries(b.sheets || {}) as [string, string[]][]) {
+      await sql.begin(async (t: any) => {
+        await t`select pg_advisory_xact_lock(7701)`;
+        const [s] = await t`select sid from gs_sheet where name = ${name}`; if (!s) { res[name] = { e: 'no tab' }; return; }
+        const cur = await t`select r, v from gs_rows where sid = ${s.sid} order by r`; if (!cur.length) { res[name] = { rows: 0 }; return; }
+        const head = (cur[0].v || []).map((h: any) => String(h).trim()); const js = cols.map((c) => head.indexOf(c));
+        const info: any = {}; const upd: any[] = [];
+        cols.forEach((c, i) => { info[c] = js[i] < 0 ? 'missing' : { date: 0, text: 0, empty: 0 }; });
+        for (const x of cur) { if (x.r === 0) continue; const v = (x.v || []).slice(); let ch = false;
+          js.forEach((j, i) => { if (j < 0) return; const c = v[j], o = info[cols[i]];
+            if (c && typeof c === 'object' && c.$d !== undefined) { o.date++; if (H) { v[j] = { $d: Number(c.$d) + H }; ch = true; } } else if (c === '' || c == null) o.empty++; else o.text++; });
+          if (ch) upd.push({ r: x.r, v }); }
+        if (!b.dry && upd.length) { const [{ seq }] = await t`select nextval('gs_seq') as seq`; for (const c of upd) await t`update gs_rows set v = ${t.json(c.v)}, seq = ${seq} where sid = ${s.sid} and r = ${c.r}`; await t`update gs_sheet set epoch = epoch + 1, seq = ${seq} where sid = ${s.sid}`; }
+        res[name] = { cols: info, rowsChanged: b.dry ? 0 : upd.length, dry: !!b.dry };
+      });
+    }
+    return { v: res };
+  }
   return { e: 'Unknown admin action.' };
 }
 
@@ -145,6 +301,7 @@ async function cron() {
   });
   const res: Record<string, string> = {};
   for (const h of [...new Set(due)]) { if (!FNS.includes(h)) continue; const r = await call(h, [{}]); res[h] = r.e ? 'error: ' + r.e : 'ok'; }
+  try { const mr = await mailRetry(); if (mr.sent || mr.waiting) res.mailRetry = mr.sent + ' sent, ' + mr.waiting + ' waiting'; } catch (e: any) { res.mailRetry = 'error: ' + (e && e.message); }
   return { v: res };
 }
 function nextHour(h: number) { // next time it is h:00 in Manila

@@ -38,8 +38,8 @@ var AH = ['NR', 'LN', 'GN', 'MN', 'MI', 'STUDENT NUMBER', 'NAME', 'COURSE', 'GEN
 var DROP_TYPES = ['DROPPED', 'NOT RETURNING']; // DROPPED = enrolled but stopped (personal reasons...). NOT RETURNING = from the old list but did not enrol / register. Both stop attendance and free the platoon slot.
 var PH_HEAD = ['USERNAME', 'PHOTO', 'UPDATED'];
 var ADM_HEAD = ['USERNAME', 'NAME', 'EMAIL', 'POSITION', 'PASSWORD (type it here; it is hashed and erased)', 'STATUS', 'RANK'];
-var ANN_HEAD = ['ID', 'TIMESTAMP', 'TYPE', 'BATTALION', 'COMPANY', 'PLATOON', 'TITLE', 'BODY', 'BY', 'BY ROLE', 'STATUS', 'REVIEWED BY', 'REVIEWED ON', 'IMAGE']; // TYPE: OFFICIAL / UNIT. STATUS: PUBLISHED / PENDING / REJECTED / REMOVED
-var VOICE_HEAD = ['ID', 'TIMESTAMP', 'STUDENT NUMBER', 'NAME', 'BATTALION', 'COMPANY', 'PLATOON', 'TYPE', 'TO', 'TEXT', 'STATUS', 'REVIEWED BY', 'REVIEWED ON', 'ANONYMOUS', 'CATEGORY']; // TYPE: SHOUT-OUT / SUGGESTION / COMPLAINT (with a CATEGORY). STATUS: PENDING / APPROVED / REJECTED
+var ANN_HEAD = ['ID', 'TIMESTAMP', 'TYPE', 'BATTALION', 'COMPANY', 'PLATOON', 'TITLE', 'BODY', 'BY', 'BY ROLE', 'STATUS', 'REVIEWED BY', 'REVIEWED ON', 'IMAGE', 'FILE']; // TYPE: OFFICIAL / UNIT. STATUS: PUBLISHED / PENDING / REJECTED / REMOVED
+var VOICE_HEAD = ['ID', 'TIMESTAMP', 'STUDENT NUMBER', 'NAME', 'BATTALION', 'COMPANY', 'PLATOON', 'TYPE', 'TO', 'TEXT', 'STATUS', 'REVIEWED BY', 'REVIEWED ON', 'ANONYMOUS', 'CATEGORY', 'REPLY', 'REPLY BY', 'REPLY ON', 'SEEN ON']; // TYPE: SHOUT-OUT / SUGGESTION / COMPLAINT (with a CATEGORY). STATUS: PENDING / APPROVED / REJECTED
 var INQ_HEAD = ['ID', 'TIMESTAMP', 'STUDENT NUMBER', 'NAME', 'BATTALION', 'COMPANY', 'PLATOON', 'CATEGORY', 'SUBJECT', 'STATUS', 'ASSIGNED TO', 'LAST UPDATE', 'ENDORSED BY', 'ENDORSED ROLE', 'ENDORSED ON', 'FROM ROLE']; // STATUS: OPEN / ANSWERED / FORWARDED / CLOSED
 var TASK_HEAD = ['ID', 'CREATED', 'ASSIGNED BY', 'ASSIGNED BY SN', 'OFFICER SN', 'OFFICER NAME', 'COMPANY', 'TITLE', 'DETAILS', 'DATE ASSIGNED', 'DUE DATE', 'STATUS', 'PROGRESS', 'ACCOMPLISHMENT', 'SUBMITTED ON', 'VERIFIED BY', 'VERIFIED ON', 'REMARKS', 'PARENT ID', 'ENTERED BY', 'TEAM ID', 'TEAM ROLE', 'ACKNOWLEDGED ON']; // ENTERED BY: filled when the Cadet Officer typed the task himself / herself. STATUS: ASSIGNED / IN PROGRESS / SUBMITTED / VERIFIED / RETURNED
 var SATT_HEAD = ['TD', 'USERNAME', 'NAME', 'POSITION', 'STATUS', 'BY', 'METHOD', 'TIMESTAMP', 'REASON'];   // REASON: why the Training Team member was absent / excused (required), for the people who report
@@ -58,7 +58,7 @@ var SV_HEAD = ['ID', 'DATE', 'ROUND', 'KEY'].concat(SV_B.map(function (x, i) { r
 var RATE_TXT = '5 Outstanding, 4 Excellent, 3 Satisfactory, 2 Poor, 1 Very Poor';
 var EVAL_HEAD = ['ID', 'TIMESTAMP', 'OFFICER SN', 'OFFICER NAME', 'TD'].concat(EVAL_CRIT.slice(0, 4), ['AVERAGE', 'REMARKS', 'RECOMMENDATION', 'SHOW TO OFFICER', 'BY', 'UPDATED', 'NEEDS IMPROVEMENT', 'STRENGTHS'], EVAL_CRIT.slice(4));
 var MSG_HEAD = ['INQUIRY ID', 'TIMESTAMP', 'FROM', 'FROM ROLE', 'TEXT', 'FROM SN'];
-var CONTENT_HEAD = ['SECTION', 'TITLE', 'TEXT']; // SECTION: MISSION / OBJECTIVES (Vision and Core Values can be added later)
+var CONTENT_HEAD = ['SECTION', 'TITLE', 'TEXT', 'IMAGE']; // SECTION: MISSION / OBJECTIVES (Vision and Core Values can be added later)
 var INQ_CATS = ['Attendance', 'Aptitude (merits / demerits)', 'Quizzes and exams', 'Grades', 'Registration / hard copy', 'Others'];
 var ACC = ['USERNAME', 'SALT', 'HASH', 'ROLE', 'NAME', 'EMAIL', 'CREATED', 'LAST LOGIN', 'CLASS', 'APPROVED']; // CLASS: 1ST / 2ND (Cadet Officers). APPROVED: YES / NO (Training Staff and all Cadet Officers need approval)
 var ATT_HEAD = ['STUDENT NUMBER', 'NAME', 'BATTALION', 'COMPANY', 'PLATOON'];
@@ -129,7 +129,7 @@ function stamp_() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:m
 // Google Sheets refuses to delete ALL the non-frozen rows ("it is not possible to delete all non-frozen rows"): add one spare row first, then delete.
 function delRows_(s, r, n) { n = n || 1; if (r + n - 1 >= s.getMaxRows() && r <= s.getFrozenRows() + 1) s.insertRowsAfter(s.getMaxRows(), 1); s.deleteRows(r, n); }
 function delRow_(s, r) { delRows_(s, r, 1); }
-function nmFmt_(n) { n = String(n || '').trim(); if (!n || n.indexOf(',') < 0) return n; var a = n.split(','), L = a[0].trim().split(/\s+/), rk = ''; if (L.length > 1 && (/\//.test(L[0]) || /^(GEN|COL|LTC|MAJ|CPT|LT|1LT|2LT|CSM|SGM|MSG|SFC|SSG|SGT|CPL|PFC|PVT|CDT)$/.test(L[0]))) rk = L.shift(); var F = a.slice(1).join(' ').trim().split(/\s+/); if (F.length > 1 && /^[A-Z]\.?$/.test(F[F.length - 1])) F.pop(); var tc = function (x) { return x.toLowerCase().replace(/(^|[\s-])([a-z])/g, function (m, p, c) { return p + c.toUpperCase(); }); }; return (rk ? rk + ' ' : '') + tc(F.join(' ')) + ' ' + tc(L.join(' ')); }
+function nmFmt_(n) { n = String(n || '').trim(); var sx = '', m = n.match(/^(.*?)(\s*\([^()]*\))$/); if (m && m[1].indexOf(',') >= 0) { n = m[1].trim(); sx = m[2]; } if (!n || n.indexOf(',') < 0) return n + sx; var a = n.split(','), L = a[0].trim().split(/\s+/), rk = ''; if (L.length > 1 && (/\//.test(L[0]) || /^(GEN|COL|LTC|MAJ|CPT|LT|1LT|2LT|CSM|SGM|MSG|SFC|SSG|SGT|CPL|PFC|PVT|CDT)$/.test(L[0]))) rk = L.shift(); var F = a.slice(1).join(' ').trim().split(/\s+/).filter(Boolean), mi = ''; if (F.length > 1) { var z = F.pop().replace(/\./g, ''); if (z) mi = z.charAt(0).toUpperCase() + '.'; } var tc = function (x) { return x.toLowerCase().replace(/(^|[\s-])([a-z])/g, function (m, p, c) { return p + c.toUpperCase(); }); }; return (rk ? rk + ' ' : '') + tc(F.join(' ')) + (mi ? ' ' + mi : '') + ' ' + tc(L.join(' ')) + sx; }   // Rank First M.I. Last (VIE, Dec 13)
 function esc_(s) { return String(s).replace(/[&<>"]/g, function (x) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[x]; }); }
 function r2_(x) { return Math.round(x * 100) / 100; }
 function cl_(n) { var s = ''; while (n > 0) { var m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }
@@ -706,29 +706,48 @@ function submitRegistration(d) {
     return { ok: true, mode: mode, ctype: ctype, emailed: mailed, role: role, approval: appr === 'NO', auto: auto, unit: auto ? unitTxt : '', registrar: reg, photo: photoOk };
   } finally { lock.releaseLock(); }
 }
+
+// ---------- 2x2 profile photo (stored as a small JPEG in the hidden Photos tab) ----------
+// Profile photos are files (folder "Profile Photos"); the small 'Photo Files' tab says which file is whose (VIE, Dec 13: faster than keeping every photo inside the 'Photos' tab).
+var PHF_HEAD = ['USERNAME', 'FILE ID', 'UPDATED'];
+function phIdx_(ss) { var s = sh_(ss, 'Photo Files', PHF_HEAD), m = {}; vals_(s).forEach(function (r, i) { var k = String(r[0]).toUpperCase(); if (k) m[k] = { id: String(r[1] || ''), row: i + 2 }; }); return { s: s, m: m }; }
+function phFile_(ss, sn, data, I) {   // saves one photo as a file and points the index to it
+  var k = String(sn).toUpperCase(), m = /^data:image\/jpeg;base64,([A-Za-z0-9+\/=]+)$/.exec(String(data || '')); if (!m) return false;
+  I = I || phIdx_(ss); var id = driveSub_('Profile Photos').createFile(Utilities.newBlob(Utilities.base64Decode(m[1]), 'image/jpeg', k + '.jpg')).getId(), old = I.m[k];
+  if (old) { try { if (old.id) DriveApp.getFileById(old.id).setTrashed(true); } catch (e) {} I.s.getRange(old.row, 2, 1, 2).setValues([[id, stamp_()]]); old.id = id; }
+  else { I.s.appendRow([k, id, stamp_()]); I.m[k] = { id: id, row: I.s.getLastRow() }; }
+  return true;
+}
 function putPhoto_(ss, sn, data) {
   data = String(data || '');
   if (!/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(data) || data.length > 49000) return false;
-  var s = sh_(ss, 'Photos', PH_HEAD), n = s.getLastRow(), row = 0;
-  if (n > 1) { var ids = s.getRange(2, 1, n - 1, 1).getValues(); for (var i = 0; i < ids.length; i++) if (String(ids[i][0]).toUpperCase() === String(sn).toUpperCase()) { row = i + 2; break; } }
-  if (!row) { s.appendRow([sn, '', '']); row = s.getLastRow(); }
-  s.getRange(row, 2, 1, 2).setValues([[data, stamp_()]]);
+  phFile_(ss, sn, data);
   try { CacheService.getScriptCache().remove('P|' + String(sn).toUpperCase()); } catch (e) {} return true;
 }
 function removePhoto(token) {
-  var w = who_(token), s = sh_(w.ss, 'Photos', PH_HEAD), n = s.getLastRow(), sn = String(w.u.sn).toUpperCase();
-  if (n > 1) { var ids = s.getRange(2, 1, n - 1, 1).getValues(); for (var i = ids.length - 1; i >= 0; i--) if (String(ids[i][0]).toUpperCase() === sn) delRow_(s, i + 2); }
+  var w = who_(token), sn = String(w.u.sn).toUpperCase(), I = phIdx_(w.ss), x = I.m[sn];
+  if (x) { try { if (x.id) DriveApp.getFileById(x.id).setTrashed(true); } catch (e) {} delRow_(I.s, x.row); }
+  if (!PropertiesService.getScriptProperties().getProperty('PHOTOS_MOVED')) { var s = sh_(w.ss, 'Photos', PH_HEAD), n = s.getLastRow(); if (n > 1) { var ids = s.getRange(2, 1, n - 1, 1).getValues(); for (var i = ids.length - 1; i >= 0; i--) if (String(ids[i][0]).toUpperCase() === sn) delRow_(s, i + 2); } }
   try { CacheService.getScriptCache().remove('P|' + sn); } catch (e) {} log_(w.ss, 'PROFILE', w.u.name, 'Profile photo removed (' + sn + ')'); return { ok: true };
 }
 function getPhoto_(ss, sn) {
   var key = 'P|' + String(sn).toUpperCase(), cache = CacheService.getScriptCache(), hit = null; try { hit = cache.get(key); } catch (e) {}
   if (hit != null) return hit === '-' ? '' : hit;
-  var s = ss.getSheetByName('Photos'), out = '';
-  if (s && s.getLastRow() >= 2) {
-    var ids = s.getRange(2, 1, s.getLastRow() - 1, 1).getValues();
-    for (var i = 0; i < ids.length; i++) if (String(ids[i][0]).toUpperCase() === String(sn).toUpperCase()) { out = String(s.getRange(i + 2, 2).getValue() || ''); break; }
+  var out = '', x = phIdx_(ss).m[String(sn).toUpperCase()];
+  if (x && x.id) { try { out = 'data:image/jpeg;base64,' + Utilities.base64Encode(DriveApp.getFileById(x.id).getBlob().getBytes()); } catch (e) { out = ''; } }
+  else if (!PropertiesService.getScriptProperties().getProperty('PHOTOS_MOVED')) {   // not moved yet: the old 'Photos' tab
+    var s = ss.getSheetByName('Photos');
+    if (s && s.getLastRow() >= 2) { var ids = s.getRange(2, 1, s.getLastRow() - 1, 1).getValues(); for (var i = 0; i < ids.length; i++) if (String(ids[i][0]).toUpperCase() === String(sn).toUpperCase()) { out = String(s.getRange(i + 2, 2).getValue() || ''); break; } }
   }
   try { cache.put(key, out || '-', 21600); } catch (e) {} return out;
+}
+// One-time move of the old 'Photos' tab to files, max photos per run. When all are moved the 'Photos' tab is emptied (header kept).
+function photosToFiles_(max) {
+  var ss = ss_(), s = sh_(ss, 'Photos', PH_HEAD), n = s.getLastRow(), I = phIdx_(ss), done = 0, left = 0; max = Number(max) || 120;
+  var v = n > 1 ? s.getRange(2, 1, n - 1, 2).getValues() : [];
+  v.forEach(function (r) { var k = String(r[0]).toUpperCase(); if (!k || !r[1] || I.m[k]) return; if (done >= max) { left++; return; } if (phFile_(ss, k, r[1], I)) done++; });
+  if (!left) { if (n > 1) delRows_(s, 2, n - 1); PropertiesService.getScriptProperties().setProperty('PHOTOS_MOVED', '1'); }
+  return { moved: done, left: left };
 }
 // Photos of the people shown in a chat thread or list (one call, only the ones asked for).
 function getPhotos(token, sns) {
@@ -748,6 +767,13 @@ function formSet_(ss) {
   return o;
 }
 function formSetupGet(token) { var w = adminOnly_(token); return formSet_(w.ss); }
+// Website (no Google Drive): the signature picture is uploaded here and its file ID is saved as SIG_FILE_ID.
+function formSigUpload(token, img) {
+  var w = adminOnly_(token), m = /^data:(image\/(png|jpeg));base64,([A-Za-z0-9+\/=]+)$/.exec(String(img || '')); if (!m) return { ok: false, msg: 'The signature must be a PNG or JPG image.' };
+  var bytes = Utilities.base64Decode(m[3]); if (bytes.length > 1000000) return { ok: false, msg: 'The picture is too big (1 MB at most).' };
+  var id = driveSub_('Signatures').createFile(Utilities.newBlob(bytes, m[1], 'SIGNATURE-' + stamp_().replace(/[: ]/g, '') + '.' + (m[2] === 'jpeg' ? 'jpg' : 'png'))).getId();
+  formSetupSave(token, { SIG_FILE_ID: id }); return { ok: true, id: id };
+}
 function formSetupSave(token, o) {
   var w = adminOnly_(token), s = sh_(w.ss, 'Form Setup', FORM_SETUP); formSet_(w.ss); var v = vals_(s);
   Object.keys(FORM_DEF).forEach(function (k) { if (o[k] == null) return; var val = String(o[k]).trim().slice(0, 120), f = false; v.forEach(function (r, i) { if (r[0] === k) { s.getRange(i + 2, 2).setValue(val); f = true; } }); if (!f) s.appendRow([k, val]); });
@@ -1639,6 +1665,23 @@ function addAptitude(token, sn, td, code, entry, pts, type, sc) {
     return { ok: true, msg: 'Saved: ' + p.NAME + ' - ' + entry };
   } finally { lock.releaseLock(); }
 }
+// The same merit / demerit for a whole company or platoon (VIE, Dec 13). sns = null: returns the list (name, platoon, attendance mark on that TD) to tick.
+// sns = [ticked Student Numbers]: saves each one through addAptitude (same checks: TD, points, no duplicate on the same TD). Only cadets of that group are taken.
+function aptGroup(token, td, sc, code, entry, pts, type, sns) {
+  var w = need_(token), u = w.u; if (!(u.staff || (u.role === 'OFFICER' && u.approved))) throw new Error('Not allowed.');
+  sc = sc || {}; td = Number(td); if (!sc.company) return { ok: false, msg: 'Choose the company (and the platoon if it is only one platoon).' };
+  if (!(td >= 1 && td <= 15)) return { ok: false, msg: 'Choose a TD.' };
+  var g = { batt: String(sc.batt || ''), company: String(sc.company), platoon: String(sc.platoon || '') }, f0 = scope_(w, g, false), f = function (r) { return f0(r) && r.COMPANY === g.company && (!g.batt || r.BATTALION === g.batt) && (!g.platoon || r.PLATOON === g.platoon); };
+  var mk = {}; attToday_(w.ss, td, f).forEach(function (x) { var k = normSn_(x.sn); if (!mk[k] || (!mk[k].code && x.code)) mk[k] = x; });   // the attendance mark on that TD
+  var L = cadets_(w.ss, true).filter(f).map(function (r) { var x = mk[normSn_(r['STUDENT NUMBER'])]; return { sn: r['STUDENT NUMBER'], name: r.NAME, plat: r.PLATOON, code: x ? x.code : '' }; }).sort(function (a, b) { return String(a.plat).localeCompare(String(b.plat)) || String(a.name).localeCompare(String(b.name)); });
+  if (!sns && !L.length) return { ok: false, msg: 'No active cadets in that company / platoon.' };
+  if (!sns) return { ok: true, list: L.map(function (x) { return { sn: String(x.sn), name: String(x.name), plat: String(x.plat || ''), att: String(x.code || '').toUpperCase() }; }), noAtt: L.filter(function (x) { return !String(x.code || '').trim(); }).length };
+  var inG = {}; L.forEach(function (x) { inG[normSn_(x.sn)] = x.sn; }); var pick = (sns || []).map(function (s) { return inG[normSn_(s)]; }).filter(Boolean);
+  if (!pick.length) return { ok: false, msg: 'Tick at least one cadet.' };
+  var ok = 0, dup = 0, bad = 0, why = ''; pick.forEach(function (sn) { var x = addAptitude(token, sn, td, code, entry, pts, type); if (x.ok) ok++; else if (x.dup) dup++; else { bad++; why = why || x.msg; } });
+  return { ok: ok > 0, n: ok, dup: dup, bad: bad, msg: 'Saved for ' + ok + ' cadet(s).' + (dup ? ' ' + dup + ' already had it on this TD.' : '') + (bad ? ' ' + bad + ' not saved: ' + why : '') };
+}
+// What is already recorded for this person on this TD (shown while the Student Number is typed / scanned, before anything is saved): attendance, time in / out, merits and demerits.
 function existingRecord(token, raw, td) {
   var w = need_(token), ss = w.ss, u = w.u; if (!(u.staff || u.role === 'OFFICER')) return { ok: false, msg: 'Not allowed.' };
   var sn = snFrom_(raw); td = Number(td); if (!sn) return { ok: true, found: false }; specLoad_(ss);
@@ -1919,21 +1962,31 @@ function fixContent_(ct) {
     if (sec === 'MISSION') hasM = true; if (sec === 'OBJECTIVES') hasO = true; });
   if (!hasM) ct.appendRow(['MISSION', 'Mission', MISSION_TXT]); if (!hasO) ct.appendRow(['OBJECTIVES', 'Objectives', OBJECTIVES_TXT]);
 }
+var CONTENT_SECS = ['MISSION', 'OBJECTIVES', 'VISION', 'CORE VALUES', 'ORGANIZATION CHART'];
+function contentRows_(ss) { var s = sh_(ss, 'Content', CONTENT_HEAD); fixHead_(s, CONTENT_HEAD); var n = s.getLastRow(); return n < 2 ? [] : s.getRange(2, 1, n - 1, 4).getValues(); }
 function getContent(token) {
-  var w = who_(token); return vals_(sh_(w.ss, 'Content', CONTENT_HEAD)).filter(function (r) { return r[0] && (r[1] || r[2]); }).map(function (r, i) { return { section: String(r[0]), title: String(r[1]), text: String(r[2]) }; });
+  var w = who_(token); return contentRows_(w.ss).filter(function (r) { return r[0] && (r[1] || r[2] || r[3]); }).map(function (r, i) { return { section: String(r[0]), title: String(r[1]), text: String(r[2]), img: String(r[3] || '') }; });
 }
 function listContent(token) {
   var w = need_(token); if (!w.u.admin) throw new Error('Admin only.');
-  return vals_(sh_(w.ss, 'Content', CONTENT_HEAD)).map(function (r, i) { return { row: i + 2, section: String(r[0]), title: String(r[1]), text: String(r[2]) }; }).filter(function (x) { return x.section || x.title || x.text; });
+  return contentRows_(w.ss).map(function (r, i) { return { row: i + 2, section: String(r[0]), title: String(r[1]), text: String(r[2]), img: String(r[3] || '') }; }).filter(function (x) { return x.section || x.title || x.text || x.img; });
 }
-function saveContent(token, row, section, title, text) {
+// img: a picture (Ex. the organization chart) as a data URL; '' keeps the old one; dropImg removes it (VIE, Dec 13)
+function saveContent(token, row, section, title, text, img, dropImg) {
   var w = need_(token); if (!w.u.admin) return { ok: false, msg: 'Admin only.' };
   section = String(section || '').toUpperCase().trim(); title = String(title || '').trim(); text = String(text || '');
-  if (['MISSION', 'OBJECTIVES', 'VISION', 'CORE VALUES'].indexOf(section) < 0) return { ok: false, msg: 'Section must be Mission, Objectives, Vision or Core Values.' };
+  if (CONTENT_SECS.indexOf(section) < 0) return { ok: false, msg: 'Choose the section.' };
   if (!title || text.length > 4000) return { ok: false, msg: 'Type a title (text up to 4000 characters).' };
-  var s = sh_(w.ss, 'Content', CONTENT_HEAD); row = Number(row);
-  if (row >= 2 && row <= s.getLastRow()) s.getRange(row, 1, 1, 3).setValues([[section, title, text]]); else s.appendRow([section, title, text]);
+  var s = sh_(w.ss, 'Content', CONTENT_HEAD); fixHead_(s, CONTENT_HEAD); row = Number(row); var old = row >= 2 && row <= s.getLastRow() ? String(s.getRange(row, 4).getValue() || '') : '', imgId = dropImg ? '' : old;
+  if (img) { var m = /^data:(image\/(jpeg|png|webp|gif));base64,([A-Za-z0-9+\/=]+)$/.exec(String(img)); if (!m) return { ok: false, msg: 'The picture must be a JPG, PNG, WEBP or GIF image.' }; var bytes = Utilities.base64Decode(m[3]); if (bytes.length > 3000000) return { ok: false, msg: 'The picture is too big (3 MB at most).' };
+    imgId = driveSub_('Content Images').createFile(Utilities.newBlob(bytes, m[1], 'CONTENT-' + stamp_().replace(/[: ]/g, '') + '.' + (m[2] === 'jpeg' ? 'jpg' : m[2]))).getId(); }
+  if (!text.trim() && !imgId) return { ok: false, msg: 'Type the text or add a picture.' };
+  if (row >= 2 && row <= s.getLastRow()) s.getRange(row, 1, 1, 4).setValues([[section, title, text, imgId]]); else s.appendRow([section, title, text, imgId]);
   log_(w.ss, 'CONTENT', w.u.name, 'Edited ' + section + ': ' + title); return { ok: true };
+}
+function contentImage(token, fileId) {   // a picture of the Mission / Objectives / Organization chart content, for anyone logged in
+  var w = who_(token); fileId = String(fileId || ''); if (!fileId || !contentRows_(w.ss).some(function (r) { return String(r[3] || '') === fileId; })) throw new Error('Not found.');
+  var b = DriveApp.getFileById(fileId).getBlob(); return { ok: true, data: 'data:' + b.getContentType() + ';base64,' + Utilities.base64Encode(b.getBytes()) };
 }
 function deleteContent(token, row) {
   var w = need_(token); if (!w.u.admin) return { ok: false, msg: 'Admin only.' };
@@ -1951,7 +2004,7 @@ function annSeen_(a, u) { // is this published announcement meant for this cadet
 }
 function annWho_(a) { return (a.TYPE === 'OFFICIAL' || a['BY ROLE'] !== 'OFFICER') ? 'Admin' : 'Training Staff'; } // who has to approve it: Cadet Officer announcements to a company / platoon: Training Staff. Everything from Training Staff, and every official (whole unit) announcement: Admin.
 function annCanReview_(a, u) { return a.STATUS === 'PENDING' && (u.admin || (u.role === 'STAFF' && u.staff && annWho_(a) === 'Training Staff')) && String(a.BY).indexOf('(' + u.sn + ')') < 0; }
-function annOut_(a) { return { id: a.ID, on: tsx_(a.TIMESTAMP), type: a.TYPE, scope: annScopeTxt_(a), title: a.TITLE, body: a.BODY, img: String(a.IMAGE || ''), by: a.BY, role: a['BY ROLE'], status: a.STATUS, reviewer: a['REVIEWED BY'], reviewedOn: tsx_(a['REVIEWED ON']), waiting: a.STATUS === 'PENDING' ? annWho_(a) : '' }; }
+function annOut_(a) { return { id: a.ID, on: tsx_(a.TIMESTAMP), type: a.TYPE, scope: annScopeTxt_(a), title: a.TITLE, body: a.BODY, img: String(a.IMAGE || ''), file: annFileOut_(a.FILE), by: a.BY, role: a['BY ROLE'], status: a.STATUS, reviewer: a['REVIEWED BY'], reviewedOn: tsx_(a['REVIEWED ON']), waiting: a.STATUS === 'PENDING' ? annWho_(a) : '' }; }
 // Dashboard overview for a cadet: published announcements for them. Shout-outs have their own page (shoutWall).
 function overview(token) {
   var w = who_(token), ss = w.ss, u = w.u;
@@ -1962,16 +2015,17 @@ function overview(token) {
 }
 // Shout-out Wall: every approved shout-out of the whole unit, visible to everybody who is logged in. A cadet who chose to stay anonymous shows as Anonymous.
 function shoutWall(token) {
-  var w = who_(token);
-  return objs_(sh_(w.ss, 'Voice', VOICE_HEAD), VOICE_HEAD).filter(function (r) { return r.TYPE === 'SHOUT-OUT' && r.STATUS === 'APPROVED'; }).reverse().slice(0, 100).map(function (r) { var an = r.ANONYMOUS === 'YES'; return { on: r.TIMESTAMP, to: r.TO, text: r.TEXT, anon: an, from: an ? 'Anonymous' : r.NAME, unit: an ? '' : r.COMPANY + ' / ' + r.PLATOON }; });
+  var w = who_(token), RX = shoutRx_(w.ss, w.u.sn);
+  return objs_(sh_(w.ss, 'Voice', VOICE_HEAD), VOICE_HEAD).filter(function (r) { return r.TYPE === 'SHOUT-OUT' && r.STATUS === 'APPROVED'; }).reverse().slice(0, 100).map(function (r) { var an = r.ANONYMOUS === 'YES', x = RX[r.ID] || { c: {}, mine: '' }; return { id: r.ID, rx: x.c, mine: x.mine, on: r.TIMESTAMP, to: r.TO, text: r.TEXT, anon: an, from: an ? 'Anonymous' : r.NAME, unit: an ? '' : r.COMPANY + ' / ' + r.PLATOON }; });
 }
-function postAnnouncement(token, type, batt, company, platoon, title, body, suOn, suSlots, suDeadline, suBatches, img) {
+function postAnnouncement(token, type, batt, company, platoon, title, body, suOn, suSlots, suDeadline, suBatches, img, file) {
   var w = need_(token), u = w.u, ss = w.ss; type = type === 'OFFICIAL' ? 'OFFICIAL' : 'UNIT'; title = String(title || '').trim(); body = String(body || '').replace(/\s+$/, '');
   if (/^HTML:/.test(body)) { body = 'HTML:' + annClean_(body.slice(5)); if (body.length > 12000) return { ok: false, msg: 'The message is too long.' }; }   // formatted message (bold, italic, lists, spacing)
   var plain = annPlain_(body);
   if (title.length < 3 || title.length > 80) return { ok: false, msg: 'The title must be 3 to 80 characters.' };
   if (plain.length < 5 || plain.length > 3000) return { ok: false, msg: 'The message must be 5 to 3000 characters.' };
   var imgId = ''; if (img) { var im = annImgSave_(img, title); if (!im.ok) return im; imgId = im.id; }
+  var fileTag = ''; if (file && file.data) { var fs = annFileSave_(file); if (!fs.ok) return fs; fileTag = fs.tag; }
   var b = '', co = '', pl = '', status, cm = cmo_(u);
   if (type === 'OFFICIAL') { status = u.admin || cm ? 'PUBLISHED' : 'PENDING'; }   // the CMO publishes right away
   else {
@@ -1987,7 +2041,7 @@ function postAnnouncement(token, type, batt, company, platoon, title, body, suOn
   var suN = 0, suD = ''; if (suOn === true || suOn === 'true') { suN = suSlots === '' || suSlots == null ? 0 : parseInt(suSlots, 10); if (isNaN(suN) || suN < 0 || suN > 5000) return { ok: false, msg: 'Slots must be a number from 1 to 5000 (or leave it empty for no limit).' }; suD = String(suDeadline || '').trim(); if (suD && (!/^\d{4}-\d{2}-\d{2}$/.test(suD) || suD < today_())) return { ok: false, msg: 'The sign-up deadline must be today or a later date.' }; }
   var suB = []; if (suOn === true || suOn === 'true') { var rawB = suBatches; if (typeof rawB === 'string') { try { rawB = JSON.parse(rawB); } catch (eB) { rawB = []; } } (rawB || []).forEach(function (x) { var lb = String(x && x.label || '').replace(/\s+/g, ' ').trim().slice(0, 60); if (!lb) return; var sl = parseInt(x.slots, 10); suB.push({ label: lb, slots: isNaN(sl) || sl < 0 ? 0 : Math.min(sl, 5000) }); }); if (suB.length > 6) return { ok: false, msg: 'Up to 6 date / time options (batches).' }; }
   var da = dupSeen_('ann', u.sn, [type, b, co, pl, title, body, suOn ? 'SU' : '', suN, suD, JSON.stringify(suB)]); if (da) return { ok: false, dup: true, msg: dupMsg_('announcement', da) };
-  var id = uid_(), ash = sh_(ss, 'Announcements', ANN_HEAD); fixHead_(ash, ANN_HEAD); ash.appendRow([id, stamp_(), type, b, co, pl, title, body, byTag_(u), u.role, status, status === 'PUBLISHED' ? byTag_(u) : '', status === 'PUBLISHED' ? stamp_() : '', imgId]);
+  var id = uid_(), ash = sh_(ss, 'Announcements', ANN_HEAD); fixHead_(ash, ANN_HEAD); ash.appendRow([id, stamp_(), type, b, co, pl, title, body, byTag_(u), u.role, status, status === 'PUBLISHED' ? byTag_(u) : '', status === 'PUBLISHED' ? stamp_() : '', imgId, fileTag]);
   if (suOn === true || suOn === 'true') { var ss0 = sh_(ss, 'Sign-up Setup', SU_SETUP); fixHead_(ss0, SU_SETUP); ss0.appendRow([id, suN || '', suD, '', suB.length ? JSON.stringify(suB) : '']); }
   log_(ss, 'ANNOUNCEMENT', u.name, (status === 'PUBLISHED' ? 'Published ' : 'Suggested ') + type + ': ' + title + (suOn ? ' (with sign-up)' : ''));
   return { ok: true, status: status, waiting: status === 'PENDING' ? annWho_({ TYPE: type, 'BY ROLE': u.role }) : '' };
@@ -2005,6 +2059,22 @@ function annImgSave_(img, title) {
   var bytes = Utilities.base64Decode(m[3]); if (bytes.length > ANN_IMG_MAX) return { ok: false, msg: 'The picture is too big (1.5 MB at most).' };
   var nm = 'ANN-' + stamp_().replace(/[: ]/g, '') + '-' + String(title || '').replace(/[^\w\- ]/g, '').slice(0, 40) + '.' + (m[2] === 'jpeg' ? 'jpg' : m[2]);
   return { ok: true, id: driveSub_('Announcement Images').createFile(Utilities.newBlob(bytes, m[1], nm)).getId() };
+}
+// Attached file of an announcement (Ex. a PDF form to download), VIE Dec 13. Saved as "fileId|name".
+var ANN_FILE_MAX = 8000000;
+function annFileOut_(v) { var s = String(v || ''), k = s.indexOf('|'); return k > 0 ? { id: s.slice(0, k), name: s.slice(k + 1) } : null; }
+function annFileSave_(f) {
+  var m = /^data:([\w.+\/-]+);base64,([A-Za-z0-9+\/=]+)$/.exec(String(f.data || '')), name = String(f.name || 'file').replace(/[\\\/:*?"<>|]/g, ' ').trim().slice(0, 80) || 'file';
+  if (!m || !/\.(pdf|docx?|xlsx?|pptx?|jpe?g|png)$/i.test(name)) return { ok: false, msg: 'The file must be a PDF, Word, Excel, PowerPoint or picture.' };
+  var bytes = Utilities.base64Decode(m[2]); if (bytes.length > ANN_FILE_MAX) return { ok: false, msg: 'The file is too big (8 MB at most).' };
+  var id = driveSub_('Announcement Files').createFile(Utilities.newBlob(bytes, m[1], name)).getId(); return { ok: true, tag: id + '|' + name };
+}
+function annFile(token, fileId) {   // same rule as the picture: anyone who can see that announcement
+  var w = who_(token), u = w.u; fileId = String(fileId || ''); if (!fileId) throw new Error('Not found.');
+  var a = objs_(sh_(w.ss, 'Announcements', ANN_HEAD), ANN_HEAD).filter(function (x) { var f = annFileOut_(x.FILE); return f && f.id === fileId; })[0]; if (!a) throw new Error('Not found.');
+  var mine = String(a.BY).indexOf('(' + u.sn + ')') >= 0, ok = mine || u.staff || u.admin || (a.STATUS === 'PUBLISHED' && (u.role === 'CADET' ? annSeen_(a, u) : annVisible_(w.ss, u).some(function (x) { return x.ID === a.ID; })));
+  if (!ok) throw new Error('Not allowed.');
+  var b = DriveApp.getFileById(fileId).getBlob(); return { ok: true, name: annFileOut_(a.FILE).name, data: 'data:' + b.getContentType() + ';base64,' + Utilities.base64Encode(b.getBytes()) };
 }
 function annImage(token, fileId) {   // the picture of an announcement, for anyone logged in who can see that announcement
   var w = who_(token), u = w.u; fileId = String(fileId || ''); if (!fileId) throw new Error('Not found.');
@@ -2105,7 +2175,7 @@ function submitVoice(token, type, to, text, anon, cat) {
   return { ok: true, msg: type === 'COMPLAINT' ? 'Your complaint (' + cat + ') was sent to the officers. They will read it.' : type === 'SHOUT-OUT' ? 'Thank you! Your shout-out will show on the Shout-out Wall once an officer approves it' + (anon ? ' (as Anonymous).' : '.') : 'Thank you! Your suggestion was sent to the officers.' };
 }
 function myVoice(token) {
-  var w = who_(token); return objs_(sh_(w.ss, 'Voice', VOICE_HEAD), VOICE_HEAD).filter(function (r) { return r['STUDENT NUMBER'] === w.u.sn; }).reverse().map(function (r) { return { id: r.ID, on: r.TIMESTAMP, type: r.TYPE, to: r.TO, text: r.TEXT, status: r.STATUS, anon: r.ANONYMOUS === 'YES', reviewedOn: tsx_(r['REVIEWED ON']), cat: r.CATEGORY || '' }; });
+  var w = who_(token); return objs_(sh_(w.ss, 'Voice', VOICE_HEAD), VOICE_HEAD).filter(function (r) { return r['STUDENT NUMBER'] === w.u.sn; }).reverse().map(function (r) { return { id: r.ID, on: r.TIMESTAMP, type: r.TYPE, to: r.TO, text: r.TEXT, status: r.STATUS, anon: r.ANONYMOUS === 'YES', reviewedOn: tsx_(r['REVIEWED ON']), cat: r.CATEGORY || '', reply: r.REPLY || '', replyBy: r['REPLY BY'] || '', replyOn: tsx_(r['REPLY ON']), seen: tsx_(r['SEEN ON']) }; });
 }
 // The cadet deletes his / her own message; a reviewer deletes one of his / her company.
 function voiceDelete(token, id) {
@@ -2117,13 +2187,39 @@ function voiceDelete(token, id) {
 function voiceScope_(w) { var u = w.u; return function (r) { return u.full || ownUnits_(u).some(function (x) { return r.BATTALION === x[0] && r.COMPANY === x[1]; }); }; }
 function listVoice(token) {
   var w = need_(token), f = voiceScope_(w);
-  return objs_(sh_(w.ss, 'Voice', VOICE_HEAD), VOICE_HEAD).filter(f).reverse().slice(0, 200).map(function (r) { return { id: r.ID, on: r.TIMESTAMP, sn: r['STUDENT NUMBER'], name: r.NAME, unit: r.COMPANY + ' / ' + r.PLATOON, type: r.TYPE, to: r.TO, text: r.TEXT, status: r.STATUS, by: r['REVIEWED BY'], reviewedOn: r['REVIEWED ON'], anon: r.ANONYMOUS === 'YES', cat: r.CATEGORY || '' }; });
+  return objs_(sh_(w.ss, 'Voice', VOICE_HEAD), VOICE_HEAD).filter(f).reverse().slice(0, 200).map(function (r) { return { id: r.ID, on: r.TIMESTAMP, sn: r['STUDENT NUMBER'], name: r.NAME, unit: r.COMPANY + ' / ' + r.PLATOON, type: r.TYPE, to: r.TO, text: r.TEXT, status: r.STATUS, by: r['REVIEWED BY'], reviewedOn: r['REVIEWED ON'], anon: r.ANONYMOUS === 'YES', cat: r.CATEGORY || '', reply: r.REPLY || '', replyBy: r['REPLY BY'] || '', replyOn: tsx_(r['REPLY ON']), seen: tsx_(r['SEEN ON']) }; });
 }
 function voiceCats() { return VOICE_CATS; }
+// A reviewer answers a complaint / suggestion (before or after marking it Noted). The cadet sees the answer in Voice of Cadets; the reviewer sees an eye once the cadet has opened it.
+function replyVoice(token, id, text) {
+  var w = need_(token), s = sh_(w.ss, 'Voice', VOICE_HEAD); fixHead_(s, VOICE_HEAD); var r = objs_(s, VOICE_HEAD).filter(function (x) { return x.ID === id; })[0];
+  if (!r) return { ok: false, msg: 'Not found.' }; if (!(w.u.staff || w.u.role === 'OFFICER' || w.u.admin)) return { ok: false, msg: 'Not allowed.' }; if (!voiceScope_(w)(r)) return { ok: false, msg: 'This is not from your company.' };
+  text = String(text || '').trim(); if (text.length < 2) return { ok: false, msg: 'Please type your reply.' }; if (text.length > 1000) return { ok: false, msg: 'The reply is too long (1000 characters max).' };
+  s.getRange(r._row, ci_(VOICE_HEAD, 'REPLY'), 1, 4).setValues([[text, byTag_(w.u), stamp_(), '']]);
+  notify_(w.ss, r['STUDENT NUMBER'], 'VOICE', 'Reply to your ' + (r.TYPE === 'COMPLAINT' ? 'complaint' : r.TYPE === 'SHOUT-OUT' ? 'shout-out' : 'suggestion'), text, 'vc');
+  log_(w.ss, 'VOICE', w.u.name, 'Replied to the ' + String(r.TYPE).toLowerCase() + ' of ' + r.NAME); return { ok: true };
+}
+// The cadet opened Voice of Cadets: replies and reviews not seen yet are marked seen (the reviewer sees an eye).
+function voiceSeen(token) {
+  var w = who_(token); if (w.u.role !== 'CADET') return { ok: true }; var s = sh_(w.ss, 'Voice', VOICE_HEAD), n = 0, sn = String(w.u.sn).toUpperCase(), col = ci_(VOICE_HEAD, 'SEEN ON'); if (s.getLastColumn() < VOICE_HEAD.length) fixHead_(s, VOICE_HEAD);
+  objs_(s, VOICE_HEAD).forEach(function (r) { if (String(r['STUDENT NUMBER']).toUpperCase() === sn && !r['SEEN ON'] && (r.REPLY || r.STATUS !== 'PENDING')) { s.getRange(r._row, col).setValue(stamp_()); n++; } });
+  return { ok: true, n: n };
+}
+// Reactions on the Shout-out Wall: one reaction per person per shout-out (tap the same one again to take it back).
+var SHR_HEAD = ['SHOUT ID', 'USERNAME', 'REACTION', 'ON'], SHR_OK = ['👍', '❤️', '😂', '👏', '🔥'];
+function shoutRx_(ss, me) { var m = {}; me = String(me || '').toUpperCase(); var s = ss.getSheetByName('Shout Reactions'); if (!s) return m; vals_(s).forEach(function (r) { var id = String(r[0]); if (!id) return; var o = m[id] = m[id] || { c: {}, mine: '' }; o.c[r[2]] = (o.c[r[2]] || 0) + 1; if (String(r[1]).toUpperCase() === me) o.mine = r[2]; }); return m; }
+function shoutReact(token, id, rx) {
+  var w = who_(token), me = String(w.u.sn).toUpperCase(); id = String(id || ''); if (SHR_OK.indexOf(rx) < 0) return { ok: false, msg: 'Unknown reaction.' };
+  var ok = objs_(sh_(w.ss, 'Voice', VOICE_HEAD), VOICE_HEAD).some(function (r) { return r.ID === id && r.TYPE === 'SHOUT-OUT' && r.STATUS === 'APPROVED'; }); if (!ok) return { ok: false, msg: 'This shout-out is not on the wall.' };
+  var s = sh_(w.ss, 'Shout Reactions', SHR_HEAD), v = vals_(s), at = -1; for (var i = 0; i < v.length; i++) if (String(v[i][0]) === id && String(v[i][1]).toUpperCase() === me) { at = i; break; }
+  if (at >= 0 && v[at][2] === rx) delRow_(s, at + 2); else if (at >= 0) s.getRange(at + 2, 3, 1, 2).setValues([[rx, stamp_()]]); else s.appendRow([id, me, rx, stamp_()]);
+  var o = shoutRx_(w.ss, me)[id] || { c: {}, mine: '' }; return { ok: true, c: o.c, mine: o.mine };
+}
+
 function reviewVoice(token, id, yes) {
   var w = need_(token), s = sh_(w.ss, 'Voice', VOICE_HEAD), r = objs_(s, VOICE_HEAD).filter(function (x) { return x.ID === id; })[0];
   if (!r) return { ok: false, msg: 'Not found.' }; if (!voiceScope_(w)(r)) return { ok: false, msg: 'This is not from your company.' };
-  s.getRange(r._row, ci_(VOICE_HEAD, 'STATUS'), 1, 3).setValues([[yes ? 'APPROVED' : 'REJECTED', byTag_(w.u), stamp_()]]); log_(w.ss, 'VOICE', w.u.name, (yes ? 'Approved ' : 'Rejected ') + r.TYPE.toLowerCase() + ' of ' + r.NAME); return { ok: true };
+  fixHead_(s, VOICE_HEAD); s.getRange(r._row, ci_(VOICE_HEAD, 'STATUS'), 1, 3).setValues([[yes ? 'APPROVED' : 'REJECTED', byTag_(w.u), stamp_()]]); s.getRange(r._row, ci_(VOICE_HEAD, 'SEEN ON')).setValue(''); log_(w.ss, 'VOICE', w.u.name, (yes ? 'Approved ' : 'Rejected ') + r.TYPE.toLowerCase() + ' of ' + r.NAME); return { ok: true };
 }
 
 // ---------- Help & Inquiries (a conversation per inquiry: cadet <-> officer, forwardable to the Admin) ----------
@@ -2411,6 +2507,8 @@ function taskDelegate1_(token, parentId, officerSn, title, details, due) {
 // The server address (calendar feed, read receipts, camera scanner). Inside Apps Script it is the portal link itself; on the website it is the Supabase server, not the web page.
 function apiUrl_() { if (PAGES_URL) { try { return ScriptApp.getService().getUrl() || ''; } catch (e) { return ''; } } return portalUrl_(true); }
 function portalUrl_(allowDev) { if (PAGES_URL) return PAGES_URL; var u = String(PORTAL_URL || '').trim(); if (u) return u; try { u = ScriptApp.getService().getUrl() || ''; } catch (e) { u = ''; } return !allowDev && /\/dev(\?|#|$)/.test(u) ? '' : u; }
+// server link with a query (?px read receipt, ?cal calendar feed): never the website page
+function apiQ_(q) { var u = apiUrl_(); return u ? u + (u.indexOf('?') < 0 ? '?' : '&') + q : ''; }
 function dDiff_(a, b) { var x = String(a).split('-'), y = String(b).split('-'); return Math.round((Date.UTC(+x[0], +x[1] - 1, +x[2]) - Date.UTC(+y[0], +y[1] - 1, +y[2])) / 86400000); }
 function taskBox_(title, details, by, assigned, due) {
   return '<table style="border-collapse:collapse;width:100%;margin:8px 0;font-size:14px"><tr><td style="padding:6px 8px;background:#eef2e8;width:130px"><b>Task</b></td><td style="padding:6px 8px;border:1px solid #e0e5d8">' + esc_(title) + '</td></tr>' +
@@ -2421,25 +2519,40 @@ function taskMail_(to, subject, name, inner) {
   if (!to) return false; var u = portalUrl_(); return mailOrQueue_({ to: to, name: UNIT, subject: subject, htmlBody: mailShell_(name, inner + (u ? '<p><a href="' + u + '">Open the portal</a> (My Tasks)</p>' : '')) });
 }
 function mailOf_(ss, sn) { try { var p = person_(ss, String(sn).toUpperCase()); if (p && p._row) return { email: p.EMAIL, name: p.NAME }; var a = acct_(ss, String(sn).toUpperCase()); return a && a.ROLE === 'ADMIN' ? { email: a.EMAIL, name: a.NAME } : { email: '', name: '' }; } catch (e) { return { email: '', name: '' }; } }
-function taskReminders_(ss, send) {
-  var t = today_(), off = {}; taskPeople_(ss, true).forEach(function (o) { off[String(o['STUDENT NUMBER']).toUpperCase()] = o; });
+// Reminders go out as ONE email per person per day (a summary of all their tasks), not one email per task: fewer emails, so Gmail does not flag the portal.
+function taskReminders_(ss, send, done) {
+  var t = today_(), off = {}, who = {}, by = {}; done = done || {}; taskPeople_(ss, true).forEach(function (o) { off[String(o['STUDENT NUMBER']).toUpperCase()] = o; });
+  var add = function (m, k, o, item) { if (done[item.key]) return; (m[k] = m[k] || { o: o, items: [] }).items.push(item); };
   objs_(sh_(ss, 'Tasks', TASK_HEAD), TASK_HEAD).forEach(function (r) {
-    if (r.STATUS === 'VERIFIED' || r.STATUS === 'SUBMITTED' || !dOk_(r['DUE DATE'])) return;
-    var d = dDiff_(r['DUE DATE'], t), o = off[String(r['OFFICER SN']).toUpperCase()]; if (!o || !o.EMAIL) return;
-    var box = taskBox_(r.TITLE, r.DETAILS, r['ASSIGNED BY'], r['DATE ASSIGNED'], r['DUE DATE']), prog = '<p>Your progress so far: <b>' + (Number(r.PROGRESS) || 0) + '%</b>. Open My Tasks to update it or to submit your accomplishment.</p>';
-    var bell = function (ok, title) { if (ok) try { notify_(ss, String(r['OFFICER SN']).toUpperCase(), 'TASK', title, r.TITLE, 'tasks' + tref_(r.TITLE)); } catch (e) {} };
-    if (d === 1) bell(send('TASK1|' + r.ID, o.EMAIL, UNIT + ': Reminder - task due tomorrow', o.NAME, '<p>This is a reminder that the task below is <b>due tomorrow</b>.</p>' + box + prog), 'Task due tomorrow');
-    else if (d === 0) bell(send('TASK0|' + r.ID, o.EMAIL, UNIT + ': Reminder - task due today', o.NAME, '<p>The task below is <b>due today</b>.</p>' + box + prog), 'Task due today');
+    if (r.STATUS === 'VERIFIED' || r.STATUS === 'SUBMITTED' || r.STATUS === 'CANCELLED' || !dOk_(r['DUE DATE'])) return;
+    var osn = String(r['OFFICER SN']).toUpperCase(), d = dDiff_(r['DUE DATE'], t), o = off[osn]; if (!o || !o.EMAIL) return;
+    var it = function (kind, key, bellT) { return { kind: kind, key: key, r: r, d: d, bell: bellT }; };
+    if (d === 1) add(who, osn, o, it('tomorrow', 'TASK1|' + r.ID, 'Task due tomorrow'));
+    else if (d === 0) add(who, osn, o, it('today', 'TASK0|' + r.ID, 'Task due today'));
     else if (d < 0) {
       // overdue: the officer is reminded EVERY day until the task is submitted; the one who assigned it is told on the first day and then every 3rd day
-      bell(send('TASKO|' + r.ID + '|' + t, o.EMAIL, UNIT + ': Task overdue', o.NAME, '<p>The task below is now <b style="color:#c0392b">overdue</b> (' + (-d) + ' day' + (d === -1 ? '' : 's') + '). Please submit your accomplishment as soon as possible or talk to the Training Staff who assigned it.</p>' + box + prog), 'Task OVERDUE (' + (-d) + ' day' + (d === -1 ? '' : 's') + ')');
-      var by = mailOf_(ss, r['ASSIGNED BY SN']); if (by.email && (-d - 1) % 3 === 0) send('TASKOS|' + r.ID + '|' + t, by.email, UNIT + ': Overdue task of ' + r['OFFICER NAME'], by.name, '<p>The task you assigned to <b>' + esc_(r['OFFICER NAME']) + '</b> is overdue (' + (-d) + ' day' + (d === -1 ? '' : 's') + ', progress ' + (Number(r.PROGRESS) || 0) + '%).</p>' + box);
+      add(who, osn, o, it('overdue', 'TASKO|' + r.ID + '|' + t, 'Task OVERDUE (' + (-d) + ' day' + (d === -1 ? '' : 's') + ')'));
+      if ((-d - 1) % 3 === 0) { var bsn = String(r['ASSIGNED BY SN']).toUpperCase(), bm = mailOf_(ss, bsn); if (bm.email) add(by, bsn, { EMAIL: bm.email, NAME: bm.name }, it('given', 'TASKOS|' + r.ID + '|' + t, '')); }
     }
     // not acknowledged: still ASSIGNED with 0% one day or more after it was given (every 2nd day: day 1, 3, 5 ...), until the officer opens it and updates the progress
     if (d >= 0 && r.STATUS === 'ASSIGNED' && !(Number(r.PROGRESS) > 0) && dOk_(r['DATE ASSIGNED'])) {
-      var since = dDiff_(t, r['DATE ASSIGNED']);
-      if (since >= 1 && since % 2 === 1) bell(send('TASKU|' + r.ID + '|' + t, o.EMAIL, UNIT + ': Task not yet acknowledged', o.NAME, '<p>You have not opened the task below yet. Open <b>My Tasks</b> and update the progress (even 10%) so the Training Staff knows you saw it.</p>' + box), 'New task not yet acknowledged');
+      var since = dDiff_(t, r['DATE ASSIGNED']); if (since >= 1 && since % 2 === 1) add(who, osn, o, it('unseen', 'TASKU|' + r.ID + '|' + t, 'New task not yet acknowledged'));
     }
+  });
+  var td = 'padding:6px 8px;border:1px solid #e0e5d8', th = 'padding:6px 8px;background:#eef2e8;text-align:left';
+  var table = function (items, cols) { return '<table style="border-collapse:collapse;width:100%;margin:6px 0 12px;font-size:14px"><tr>' + cols.map(function (c) { return '<th style="' + th + '">' + c[0] + '</th>'; }).join('') + '</tr>' + items.map(function (x) { return '<tr>' + cols.map(function (c) { return '<td style="' + td + '">' + c[1](x) + '</td>'; }).join('') + '</tr>'; }).join('') + '</table>'; };
+  var late = function (x) { return '<b style="color:#c0392b">' + (-x.d) + ' day' + (x.d === -1 ? '' : 's') + '</b>'; }, pct = function (x) { return (Number(x.r.PROGRESS) || 0) + '%'; };
+  var mine = [['Task', function (x) { return '<b>' + esc_(x.r.TITLE) + '</b>'; }], ['Assigned by', function (x) { return esc_(x.r['ASSIGNED BY']); }], ['Due', function (x) { return esc_(x.r['DUE DATE']); }], ['Progress', pct]];
+  var SEC = [['overdue', '<b style="color:#c0392b">Overdue</b>: please submit your accomplishment as soon as possible or talk to the one who assigned it.', mine.concat([['Late', late]])], ['today', '<b>Due today</b>', mine], ['tomorrow', '<b>Due tomorrow</b>', mine], ['unseen', '<b>Not yet acknowledged</b>: open My Tasks and update the progress (even 10%) so the one who assigned it knows you saw it.', mine]];
+  Object.keys(who).forEach(function (sn) {
+    var g = who[sn], n = g.items.length, has = function (k) { return g.items.some(function (x) { return x.kind === k; }); };
+    var subj = UNIT + ': ' + (has('overdue') ? 'Task reminder - you have overdue tasks' : has('today') ? 'Task reminder - due today' : has('tomorrow') ? 'Task reminder - due tomorrow' : 'Task reminder - task not yet acknowledged') + (n > 1 ? ' (' + n + ')' : '');
+    var html = '<p>Here is your task summary for today.</p>' + SEC.map(function (s) { var l = g.items.filter(function (x) { return x.kind === s[0]; }); return l.length ? '<p style="margin:10px 0 2px">' + s[1] + '</p>' + table(l, s[2]) : ''; }).join('') + '<p>Open <b>My Tasks</b> to update your progress or to submit your accomplishment.</p>';
+    if (send(g.items.map(function (x) { return x.key; }), g.o.EMAIL, subj, g.o.NAME, html)) g.items.forEach(function (x) { try { notify_(ss, sn, 'TASK', x.bell, x.r.TITLE, 'tasks' + tref_(x.r.TITLE)); } catch (e) {} });
+  });
+  Object.keys(by).forEach(function (sn) {
+    var g = by[sn], n = g.items.length;
+    send(g.items.map(function (x) { return x.key; }), g.o.EMAIL, UNIT + ': Overdue tasks you assigned' + (n > 1 ? ' (' + n + ')' : ''), g.o.NAME, '<p>These tasks you assigned are overdue:</p>' + table(g.items, [['Task', function (x) { return '<b>' + esc_(x.r.TITLE) + '</b>'; }], ['Assigned to', function (x) { return esc_(x.r['OFFICER NAME']); }], ['Due', function (x) { return esc_(x.r['DUE DATE']); }], ['Late', late], ['Progress', pct]]));
   });
 }
 function isWeekend_(d) { var x = new Date(String(d) + 'T00:00:00Z').getUTCDay(); return x === 0 || x === 6; }
@@ -2872,7 +2985,7 @@ var REC_FIELDS = ['COURSE', 'CONTACT NR', 'HOME ADDRESS', 'B TYPE', 'RELIGION', 
 function adminCadets(token) {
   var w = recOnly_(token), c = ctx_(w.ss);
   return cadets_(w.ss, false, true).sort(function (a, b) { return a.NAME < b.NAME ? -1 : 1; }).map(function (r) {
-    var g = null; try { g = r.STATUS === 'ACTIVE' ? calc_(c, r['STUDENT NUMBER']) : null; } catch (e) { g = null; } var o = { sn: r['STUDENT NUMBER'], name: r.NAME, dob: profDob_(r.DOB), dobIso: dobNorm_(r.DOB), status: r.STATUS, registrar: r.REGISTRAR, hc: r['HARD COPY'], abs: g ? g.abs : '', dropped: g ? g.dropped : false, final: g && g.finalReady ? g.finalGrade : '', remark: g ? (g.dropped ? 'DROPPED' : g.remark) : '', dropType: r['DROP TYPE'] || '', dropReason: r['DROP REASON'] || '', dropOn: String(r['DROPPED ON'] || '').slice(0, 10), cocc: isCocc_(r) };
+    var g = null; try { g = r.STATUS === 'ACTIVE' ? calc_(c, r['STUDENT NUMBER']) : null; } catch (e) { g = null; } var o = { sn: r['STUDENT NUMBER'], name: r.NAME, dob: profDob_(r.DOB), dobIso: dobNorm_(r.DOB), GENDER: String(r.GENDER || '').toUpperCase(), status: r.STATUS, registrar: r.REGISTRAR, hc: r['HARD COPY'], abs: g ? g.abs : '', dropped: g ? g.dropped : false, final: g && g.finalReady ? g.finalGrade : '', remark: g ? (g.dropped ? 'DROPPED' : g.remark) : '', dropType: r['DROP TYPE'] || '', dropReason: r['DROP REASON'] || '', dropOn: String(r['DROPPED ON'] || '').slice(0, 10), cocc: isCocc_(r) };
     REC_FIELDS.forEach(function (f) { o[f] = r[f]; }); return o;
   });
 }
@@ -2910,6 +3023,10 @@ function adminDrop1_(w, sn, mode, reason) {
   setv_(a, p._row, AH, 'DROP TYPE', mode); setv_(a, p._row, AH, 'DROP REASON', reason); setv_(a, p._row, AH, 'DROPPED ON', today_()); setv_(a, p._row, AH, 'DROPPED BY', w.u.name); setv_(a, p._row, AH, 'STATUS', mode);
   log_(ss, mode, w.u.name, p.NAME + ' (' + p['STUDENT NUMBER'] + '): ' + reason); return { ok: true, status: mode };
 }
+// Places taken per company / platoon (the same count the Save button checks, PNC slot rule), so the edit form can show the open slots.
+function slotInfo(token, sn) { var w = recOnly_(token), k = String(sn || '').toUpperCase(), p = k ? person_(w.ss, k) : null, c = slotCounts_(w.ss, k);   // this cadet is left out of the count, then added back to his / her own unit (the form takes one off there)
+  if (p && p._row) { var b = p.BATTALION, co = p.COMPANY, pl = p.PLATOON, gk = b + '|' + co + '|' + pl + '|' + String(p.GENDER || '').toUpperCase(); c.co[b + '|' + co] = (c.co[b + '|' + co] || 0) + 1; c.pl[b + '|' + co + '|' + pl] = (c.pl[b + '|' + co + '|' + pl] || 0) + 1; c.g[gk] = (c.g[gk] || 0) + 1; }
+  return { hc: false, co: c.co, pl: c.pl, g: c.g, pcap: PLATOON_CAP, ccap: COMPANY_CAP, hq: HQ_CAP, ush: USH_EACH }; }
 function adminSaveCadet(token, sn, f, status) { var w = recOnly_(token); if ((status === 'DROPPED' || status === 'NOT RETURNING' || status === 'REINSTATE') && !adminTac_(w.u) && !adminNco_(w.u)) return { ok: false, msg: 'Only the Admin Officer, Tactical Officer and Admin NCO can drop or reinstate a cadet.' }; return locked_(function () { return adminSave1_(w, sn, f, status); }); }
 function inChargeReset_() { try { CacheService.getScriptCache().remove('INCH'); } catch (e) {} }
 function adminSave1_(w, sn, f, status) {
@@ -2919,10 +3036,12 @@ function adminSave1_(w, sn, f, status) {
   if (status === 'ACTIVE' && p['DROP TYPE']) return { ok: false, msg: 'This cadet is marked ' + p['DROP TYPE'] + '. Reinstate first.' };
   var b = String(f.BATTALION || p.BATTALION), co = String(f.COMPANY || p.COMPANY), pl = String(f.PLATOON || p.PLATOON);
   if (!UNITS[b] || UNITS[b].indexOf(co) < 0) return { ok: false, msg: 'That company is not in that battalion.' }; if (plt_(co).indexOf(pl) < 0) return { ok: false, msg: 'That platoon does not exist in ' + co + ' Company.' };
-  var moving = b !== p.BATTALION || co !== p.COMPANY || pl !== p.PLATOON, toActive = status === 'ACTIVE' && p.STATUS !== 'ACTIVE', gen = String(p.GENDER || '').toUpperCase();
-  if (moving && gWrong_(gen, co, pl)) return { ok: false, msg: gMsg_(gen) };
+  var g0 = String(p.GENDER || '').toUpperCase(), gen = f.GENDER != null && String(f.GENDER).trim() ? String(f.GENDER).trim().toUpperCase() : g0; if (gen !== g0 && gen !== 'MALE' && gen !== 'FEMALE') return { ok: false, msg: 'Gender must be MALE or FEMALE.' };
+  var moving = b !== p.BATTALION || co !== p.COMPANY || pl !== p.PLATOON, toActive = status === 'ACTIVE' && p.STATUS !== 'ACTIVE';
+  if ((moving || gen !== g0) && gWrong_(gen, co, pl)) return { ok: false, msg: gMsg_(gen) };
   if ((moving || toActive) && capOf_(co, pl) && full_(slotCounts_(w.ss, String(p['STUDENT NUMBER']).toUpperCase()), b, co, pl, gen)) return { ok: false, msg: fullMsg_(co, pl, gen) + ' The places go to the cadets who were confirmed first. Choose a platoon with a vacancy (see the SLOTS tab of the sheet), or move or drop someone first.' };
   var a = w.ss.getSheetByName('AER'), ch = [];
+  if (gen !== g0) { setv_(a, p._row, AH, 'GENDER', gen); ch.push('GENDER'); }
   REC_FIELDS.forEach(function (h) { if (f[h] == null) return; var v = String(f[h]).trim().slice(0, 120); if (h === 'CONTACT NR' || h === 'BENEFICIARY CONTACT') { var mv = mob_(v); if (v && !mv) return; v = mv; } if (h === 'COURSE') v = v.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 6); if (v !== String(p[h])) { setv_(a, p._row, AH, h, v); ch.push(h); } });
   if (f.DOB != null && String(f.DOB).trim() !== '') { var nd = dobNorm_(f.DOB); if (!/^\d{4}-\d{2}-\d{2}$/.test(nd) || nd < '1950-01-01' || nd > today_()) return { ok: false, msg: 'Please enter a valid date of birth.' }; if (nd !== dobNorm_(p.DOB)) { setDob_(a, p._row, nd); ch.push('DOB'); } }
   if (b === 'COCC') { if (String(p.COCC || '').toUpperCase() !== 'YES') { setv_(a, p._row, AH, 'COCC', 'YES'); ch.push('COCC'); } } else { if (p.BATTALION === 'COCC' && p.COCC === 'YES') { setv_(a, p._row, AH, 'COCC', ''); setv_(a, p._row, AH, 'COCC LEADS', ''); ch.push('COCC'); } } // COCC follows the unit
@@ -3319,6 +3438,18 @@ function repMissed(token) {
   var w = adminOnly_(token), ss = w.ss, t = today_(), set = repSetup_(ss);
   return { closes: set.closes, rows: repRows_(ss).filter(function (r) { return missedKind_(r, t) !== ''; }).map(function (r) { return { row: r._row, date: String(r.DATE).slice(0, 10), name: r.NAME, role: r.ROLE, tin: String(r['TIME IN']), tout: String(r['TIME OUT'] || ''), min: Number(r.MINUTES) || 0, act: r.ACTIVITY || '', status: r.STATUS, kind: missedKind_(r, t) }; }).sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : a.name < b.name ? -1 : 1; }) };
 }
+// Admin: delete missed / cut time-out entries (VIE, Dec 13). Only entries that are in the Missed or cut time-outs list can be deleted.
+function repDelMissed(token, rows, reason) {
+  var w = adminOnly_(token), ss = w.ss, t = today_(), s = sh_(ss, 'Weekday Reports', REP_HEAD); reason = String(reason || '').trim().slice(0, 150); if (!reason) return { ok: false, msg: 'Write the reason.' };
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var want = {}; (rows || []).forEach(function (n) { want[Number(n)] = 1; }); var del = repRows_(ss).filter(function (r) { return want[r._row] && missedKind_(r, t) !== ''; });
+    if (!del.length) return { ok: false, msg: 'Nothing to delete. Reload the list.' };
+    del.sort(function (a, b) { return b._row - a._row; }).forEach(function (r) { delRow_(s, r._row); });
+    log_(ss, 'REPORT', w.u.name, 'Deleted ' + del.length + ' missed / cut time-out entr' + (del.length === 1 ? 'y' : 'ies') + ': ' + del.slice(0, 15).map(function (r) { return r.NAME + ' ' + String(r.DATE).slice(0, 10); }).join('; ') + '. Reason: ' + reason);
+    return { ok: true, n: del.length, msg: 'Deleted ' + del.length + ' entr' + (del.length === 1 ? 'y' : 'ies') + '.' };
+  } finally { lock.releaseLock(); }
+}
 function repFixMissed(token, items, reason, approve) {
   var w = adminOnly_(token), ss = w.ss, set = repSetup_(ss), s = sh_(ss, 'Weekday Reports', REP_HEAD); reason = String(reason || '').trim().slice(0, 150);
   if (reason.length < 5) return { ok: false, msg: 'Write the reason (at least 5 characters).' }; if (!Array.isArray(items) || !items.length) return { ok: false, msg: 'Tick at least one entry.' };
@@ -3379,9 +3510,10 @@ function runNotices_(ss, max, only, noFill) {
   var c = ctx_(ss), sent = 0, quota = 0; try { quota = MailApp.getRemainingDailyQuota(); } catch (e) {} if (quota && quota < max) max = quota;
   if (!only) { if (!noFill) fillAbsent_(ss); c = ctx_(ss); }
   var send = function (key, to, subject, name, inner, note) {
-    if (sent >= max || done[key] || !to) return; try { sendMail_({ to: to, name: UNIT, subject: subject, htmlBody: mailShell_(name, inner, note) }); log.appendRow([key, stamp_(), to]); done[key] = 1; sent++; return true; } catch (e) {}
+    var keys = [].concat(key).filter(function (k) { return !done[k]; }); // a summary email carries several keys (one per task); each is logged so it is not sent again
+    if (sent >= max || !keys.length || !to) return; try { sendMail_({ to: to, name: UNIT, subject: subject, htmlBody: mailShell_(name, inner, note) }); keys.forEach(function (k) { log.appendRow([k, stamp_(), to]); done[k] = 1; }); sent++; return true; } catch (e) {}
   };
-  if (!only) try { taskReminders_(ss, send); } catch (et) {}
+  if (!only) try { taskReminders_(ss, send, done); } catch (et) {}
   cadets_(ss, true).forEach(function (r) {
     if (only && r['STUDENT NUMBER'] !== only) return;
     var sn = r['STUDENT NUMBER'], g = calc_(c, sn), url = '';
@@ -4175,7 +4307,7 @@ function helpBadge_(ss, u, sn, seen) { // own inquiries with a new reply + the n
 }
 function voiceBadge_(ss, w, u, sn, seen) {
   seen = seen || ''; var V = objs_(sh_(ss, 'Voice', VOICE_HEAD), VOICE_HEAD);
-  if (u.role === 'CADET') return V.filter(function (r) { return String(r['STUDENT NUMBER']).toUpperCase() === sn && r.STATUS !== 'PENDING' && tsx_(r['REVIEWED ON']) > seen; }).length;
+  if (u.role === 'CADET') return V.filter(function (r) { return String(r['STUDENT NUMBER']).toUpperCase() === sn && ((r.STATUS !== 'PENDING' && tsx_(r['REVIEWED ON']) > seen) || (r.REPLY && tsx_(r['REPLY ON']) > seen)); }).length;
   if (!(u.staff || u.role === 'OFFICER')) return 0; var f = voiceScope_(w);
   return V.filter(function (r) { return r.STATUS === 'PENDING' && f(r); }).length;
 }
@@ -4359,7 +4491,7 @@ function unitChangeMail_(ss) {
 // ---------- safety net: google.script.run returns NULL when a result holds a Date. Sheets turns "2026-11-16 10:05" into a Date, so every list that carries sheet values is cleaned here. ----------
 function jsonSafe_(x) { if (x === undefined || x === null) return x; return JSON.parse(JSON.stringify(x, function (k, v) { var raw = this[k]; return raw instanceof Date ? tsx_(raw) : v; })); }
 // Error Log tab (the Admin can read it in the sheet or in Admin > Error log): the REAL reason behind "Something went wrong", and every call slower than SLOW_MS (to find what makes the portal slow).
-var ERRN_ = 0, SLOW_MS = 3000, ERR_HEAD = ['TIMESTAMP', 'FUNCTION', 'USER', 'TYPE', 'MESSAGE', 'MS', 'DETAIL'];
+var ERRN_ = 0, SLOW_MS = 10000, ERR_HEAD = ['TIMESTAMP', 'FUNCTION', 'USER', 'TYPE', 'MESSAGE', 'MS', 'DETAIL'];
 function errLog_(fn, type, msg, ms, detail) {
   if (ERRN_ >= 3) return; ERRN_++;   // at most 3 lines per request: the log can never slow the portal down
   try { var s = sh_(ss_(), 'Error Log', ERR_HEAD); s.appendRow([stamp_(), fn, ACTOR_ || '', type, String(msg).slice(0, 300), ms || '', String(detail || '').slice(0, 400)]); if (s.getLastRow() > 1500) delRows_(s, 2, 500); } catch (e) {}
