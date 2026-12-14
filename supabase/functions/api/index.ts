@@ -217,6 +217,14 @@ async function admin(b: any) {
     });
     return { v: { ok: true, removed: n } };
   }
+  if (b.admin === 'filecheck') { // is a saved file really in Storage? (sizes only)
+    const ids: string[] = Array.isArray(b.ids) ? b.ids.map(String) : [];
+    const rows = await sql`select id, folder, size from gs_files where id = any(${ids})`; const out: any[] = [];
+    for (const id of ids) { const m = rows.find((x: any) => x.id === id); let st = ''; try { const u = await storage.get(id); st = 'ok ' + u.length; } catch (e) { st = 'ERR ' + msg(e); } out.push({ id: id.slice(0, 6), listed: !!m, folder: m ? m.folder : '', size: m ? m.size : 0, storage: st }); }
+    let kt = SERVICE_KEY ? (SERVICE_KEY.startsWith('sb_') ? 'new-key' : 'jwt') : 'none';
+    const t = await fetch(`${SUPABASE_URL}/storage/v1/bucket/${BUCKET}`, { headers: sHead() }).then(async (r) => r.status + ' ' + (await r.text()).slice(0, 120)).catch((e) => 'ERR ' + e);
+    return { v: { files: out, keyType: kt, bucket: t } };
+  }
   if (b.admin === 'backups') { const r = await sql`select id, name, size, created from gs_files where id like 'backup-%' order by created`; return { v: r.map((x: any) => ({ id: x.id, name: x.name, size: x.size, created: x.created })) }; }
   if (b.admin === 'restoreNew') { // from a backup: puts back rows missing now and fills cells that are empty now (rows matched by key columns); nothing that has a value is changed or removed
     const gz = await storage.get(String(b.id || ''));

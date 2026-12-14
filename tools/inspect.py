@@ -269,3 +269,10 @@ if "ann" in TXT.split():
     for r in v[1:][-10:]:
         d = dict(zip(H, r))
         print(" ann", str(d.get("ID"))[:12], d.get("STATUS"), "TYPE", d.get("TYPE"), "IMAGE:", repr(str(d.get("IMAGE", ""))[:60]), "FILE:", repr(str(d.get("FILE", ""))[:40]))
+
+if "filecheck" in TXT.split():
+    v = post({"admin": "export", "key": k, "sheet": "Announcements"}).get("v") or []
+    H = [str(h) for h in v[0]] if v else []; ids = [str(dict(zip(H, r)).get("IMAGE") or "") for r in v[1:]]
+    pf = post({"admin": "export", "key": k, "sheet": "Photo Files"}).get("v") or []
+    ids = [i for i in ids if i] + [str(r[1]) for r in pf[1:3] if len(r) > 1]
+    print("\nfilecheck:", json.dumps(post({"admin": "filecheck", "key": k, "ids": ids})))
