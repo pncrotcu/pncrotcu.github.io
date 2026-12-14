@@ -79,6 +79,25 @@ table{width:100%;border-collapse:collapse}th,td{padding:6px 8px;border-bottom:1p
 img.annimg{display:block;max-width:100%;max-height:420px;margin:8px 0;border-radius:10px;border:1px solid var(--line);cursor:zoom-in;object-fit:contain;background:#0001}
 img.annimg.big{max-height:none;cursor:zoom-out}
 #aimgP img,#cimgP img{max-width:220px;max-height:160px;border-radius:8px;display:block;margin-top:6px}
+.annb{white-space:pre-wrap;overflow-wrap:anywhere}
+.annb p,.annb div{margin:0}
+.annb ul,.annb ol{margin:4px 0 4px 22px;padding:0;white-space:normal}
+.annb li{white-space:pre-wrap}
+.annb blockquote{margin:4px 0 4px 10px;padding-left:10px;border-left:3px solid var(--line)}
+.aetb{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
+.aetb button{padding:4px 10px;min-width:36px;font-size:14px;margin:0}
+.aed{min-height:110px;max-height:420px;overflow:auto;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere;outline:none}
+.aed:focus{box-shadow:0 0 0 3px rgba(155,225,93,.35)}
+.aed ul,.aed ol{margin:4px 0 4px 22px;padding:0}
+.anc{border:1px solid var(--line);border-radius:14px;overflow:hidden;margin:12px 0;background:var(--card);box-shadow:0 1px 4px rgba(0,0,0,.12)}
+.anc.newq{border-left:5px solid #d32f2f}
+.anc img.ancov{display:block;width:100%;max-width:100%;max-height:280px;object-fit:cover;margin:0;border:0;border-radius:0;cursor:zoom-in;background:rgba(0,0,0,.06)}
+.anc img.ancov.big{max-height:none;object-fit:contain;cursor:zoom-out}
+.anci{padding:10px 14px 12px}
+.anch{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.anct{font-size:1.08rem}
+.anmeta{display:block;color:var(--mut);margin:2px 0 8px}
+.anbw.clip{max-height:8em;overflow:hidden;-webkit-mask-image:linear-gradient(#000 60%,transparent);mask-image:linear-gradient(#000 60%,transparent)}
 </style><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&display=swap" rel="stylesheet">
 <style id="skin">
 :root{--bg:#f0f2ea;--card:#fcfdf9;--ink:#17201a;--mut:#5a6657;--line:#cfd6c8;--acc:#1f6b35;--red:#b3201f;--gold:#c9a227;--disp:"Oswald","Arial Narrow","Roboto Condensed",Impact,sans-serif}
@@ -186,7 +205,7 @@ function $(i){return document.getElementById(i)}
 function lk(s){return esc(s).replace(/https?:\/\/[^\s<]+/g,function(u){var fb=/facebook\.com|fb\.com|fb\.watch/i.test(u);return'<a class="btn" href="'+u+'" target="_blank" rel="noopener">'+(fb?"Open the Facebook post":"Open link")+"</a>"})}
 var ANN_OK={B:1,STRONG:1,I:1,EM:1,U:1,S:1,BR:1,P:1,DIV:1,UL:1,OL:1,LI:1,BLOCKQUOTE:1,H3:1};
 function annSan(html,show){var d=new DOMParser().parseFromString("<body>"+String(html||"")+"</body>","text/html").body;var walk=function(n){var o="";[].forEach.call(n.childNodes,function(c){if(c.nodeType===3){var t=c.nodeValue.replace(/\r?\n/g," ");o+=show?lk(t):esc(t)}else if(c.nodeType===1){var g=c.tagName;if(/^(SCRIPT|STYLE|IFRAME|OBJECT|EMBED|SVG|TEMPLATE|NOSCRIPT|TEXTAREA|SELECT|BUTTON)$/.test(g))return;var inner=walk(c),w=c.style||{};if(ANN_OK[g]){var tg=g.toLowerCase();o+=tg==="br"?"<br>":"<"+tg+">"+inner+"</"+tg+">"}else if(g==="SPAN"||g==="FONT"){var x=inner;if(/bold|[6-9]00/.test(w.fontWeight||""))x="<b>"+x+"</b>";if(/italic/.test(w.fontStyle||""))x="<i>"+x+"</i>";if(/underline/.test(w.textDecoration||""))x="<u>"+x+"</u>";o+=x}else o+=inner}});return o};return walk(d)}
-function annBody(a){var b=String(a.body||"");return'<div class="annb">'+(/^HTML:/.test(b)?annSan(b.slice(5),true):lk(b))+"</div>"+(a.img?'<img class="annimg" data-ai="'+esc(a.img)+'" alt="Announcement picture" title="Tap to enlarge">':"")+(a.file?'<div style="margin-top:6px"><button type="button" class="alt sm" data-af="'+esc(a.file.id)+'">Download: '+esc(a.file.name)+"</button></div>":"")}
+function annBody(a,noImg){var b=String(a.body||"");return'<div class="annb">'+(/^HTML:/.test(b)?annSan(b.slice(5),true):lk(b))+"</div>"+(a.img&&!noImg?'<img class="annimg" data-ai="'+esc(a.img)+'" alt="Announcement picture" title="Tap to enlarge">':"")+(a.file?'<div style="margin-top:6px"><button type="button" class="alt sm" data-af="'+esc(a.file.id)+'">Download: '+esc(a.file.name)+"</button></div>":"")}
 var ANNIMG="";
 function annEdVal(){var e=$("abdE");return e?"HTML:"+annSan(e.innerHTML,false):$("abd").value}
 function annEdClear(){var e=$("abdE");if(e)e.innerHTML="";$("abd").value="";ANNIMG="";ANNFILE=null;if($("afile"))$("afile").value="";if($("aimg"))$("aimg").value="";if($("aimgP"))$("aimgP").innerHTML=""}
@@ -1154,7 +1173,8 @@ var _dc3=drawCadet;drawCadet=function(){try{return _dc3.apply(this,arguments)}fi
 document.addEventListener("visibilitychange",function(){if(!document.hidden&&TOKEN&&PT)poll(true)});
 var LASTACT=Date.now();["click","keydown","touchstart","scroll"].forEach(function(e){document.addEventListener(e,function(){var idle=Date.now()-LASTACT>1200000;LASTACT=Date.now();if(idle&&TOKEN&&PT)poll(true)},{passive:true,capture:true})});   // no checking with the server while nobody uses the page (20 minutes)
 // announcements: "I have read this"
-function annBub(a){return'<div class="bub'+(a.read?"":" newq")+'"><b>'+esc(a.title)+"</b> "+scopeTag(a)+(a.read?' <span class="badge ok">Read</span>':' <span class="badge w">NEW</span>')+"<br><small>"+esc(a.on)+" | "+esc(nmFmt(a.by))+"</small><br>"+annBody(a)+suBox(a)+(a.read?"":'<div class="row"><button class="sm" data-rd="'+a.id+'">I have read this</button></div>')+"</div>"}
+function annBub(a){var b=String(a.body||"").replace(/<[^>]*>/g,""),lng=b.length>320||(b.match(/\n/g)||[]).length>6;return'<div class="anc'+(a.read?"":" newq")+'">'+(a.img?'<img class="annimg ancov" data-ai="'+esc(a.img)+'" alt="Announcement picture" title="Tap to see the whole picture">':"")+'<div class="anci"><div class="anch"><b class="anct">'+esc(a.title)+"</b> "+scopeTag(a)+(a.read?' <span class="badge ok">Read</span>':' <span class="badge w">NEW</span>')+'</div><small class="anmeta">'+esc(a.on)+" | "+esc(nmFmt(a.by))+'</small><div class="anbw'+(lng?" clip":"")+'">'+annBody(a,true)+"</div>"+(lng?'<button type="button" class="alt sm" data-anm="1">Read more</button>':"")+suBox(a)+(a.read?"":'<div class="row"><button class="sm" data-rd="'+a.id+'">I have read this</button></div>')+"</div></div>"}
+document.addEventListener("click",function(e){var t=e.target.closest&&e.target.closest("[data-anm]");if(!t)return;var w=t.previousElementSibling;if(!w||!w.classList.contains("anbw"))return;var c=w.classList.toggle("clip");t.textContent=c?"Read more":"Show less"});
 function suTxt(s,short){return"<b>"+s.count+"</b> willing to join"+(!s.batches.length&&s.slots?" / "+s.slots+" slots":"")+(s.deadline?" | sign up until "+esc(s.deadline):"")+(!short&&s.batches.length?" | "+s.batches.map(function(b){return"Batch "+b.n+": <b>"+b.count+"</b>"+(b.slots?"/"+b.slots:"")}).join(", "):"")}
 function suBox(a){if(!a.su)return"";return'<div class="su" data-sb="'+a.id+'" style="margin-top:8px;padding:8px;border:1px dashed #1a73e8;border-radius:8px">'+suInner(a.id,a.su)+"</div>"}
 function suInner(id,s){var r="<div>"+suTxt(s,1)+(s.mine?' <span class="badge ok">You are signed up</span>':"")+(!s.open?' <span class="badge w">'+(s.closed?"Sign-up closed":"Deadline passed")+"</span>":"")+"</div>";
