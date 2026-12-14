@@ -2022,7 +2022,7 @@ function shoutWall(token) {
   var w = who_(token), RX = shoutRx_(w.ss, w.u.sn);
   return objs_(sh_(w.ss, 'Voice', VOICE_HEAD), VOICE_HEAD).filter(function (r) { return r.TYPE === 'SHOUT-OUT' && r.STATUS === 'APPROVED'; }).reverse().slice(0, 100).map(function (r) { var an = r.ANONYMOUS === 'YES', x = RX[r.ID] || { c: {}, mine: '' }; return { id: r.ID, rx: x.c, mine: x.mine, on: r.TIMESTAMP, to: r.TO, text: r.TEXT, anon: an, from: an ? 'Anonymous' : r.NAME, unit: an ? '' : r.COMPANY + ' / ' + r.PLATOON }; });
 }
-function postAnnouncement(token, type, batt, company, platoon, title, body, suOn, suSlots, suDeadline, suBatches, img, file) {
+function postAnnouncement(token, type, batt, company, platoon, title, body, suOn, suSlots, suDeadline, suBatches, img, file, suNeed) {
   var w = need_(token), u = w.u, ss = w.ss; type = type === 'OFFICIAL' ? 'OFFICIAL' : 'UNIT'; title = String(title || '').trim(); body = String(body || '').replace(/\s+$/, '');
   if (/^HTML:/.test(body)) { body = 'HTML:' + annClean_(body.slice(5)); if (body.length > 12000) return { ok: false, msg: 'The message is too long.' }; }   // formatted message (bold, italic, lists, spacing)
   var plain = annPlain_(body);
@@ -2046,7 +2046,7 @@ function postAnnouncement(token, type, batt, company, platoon, title, body, suOn
   var suB = []; if (suOn === true || suOn === 'true') { var rawB = suBatches; if (typeof rawB === 'string') { try { rawB = JSON.parse(rawB); } catch (eB) { rawB = []; } } (rawB || []).forEach(function (x) { var lb = String(x && x.label || '').replace(/\s+/g, ' ').trim().slice(0, 60); if (!lb) return; var sl = parseInt(x.slots, 10); suB.push({ label: lb, slots: isNaN(sl) || sl < 0 ? 0 : Math.min(sl, 5000) }); }); if (suB.length > 6) return { ok: false, msg: 'Up to 6 date / time options (batches).' }; }
   var da = dupSeen_('ann', u.sn, [type, b, co, pl, title, body, suOn ? 'SU' : '', suN, suD, JSON.stringify(suB)]); if (da) return { ok: false, dup: true, msg: dupMsg_('announcement', da) };
   var id = uid_(), ash = sh_(ss, 'Announcements', ANN_HEAD); fixHead_(ash, ANN_HEAD); ash.appendRow([id, stamp_(), type, b, co, pl, title, body, byTag_(u), u.role, status, status === 'PUBLISHED' ? byTag_(u) : '', status === 'PUBLISHED' ? stamp_() : '', imgId, fileTag]);
-  if (suOn === true || suOn === 'true') { var ss0 = sh_(ss, 'Sign-up Setup', SU_SETUP); fixHead_(ss0, SU_SETUP); ss0.appendRow([id, suN || '', suD, '', suB.length ? JSON.stringify(suB) : '']); }
+  if (suOn === true || suOn === 'true') { var ss0 = sh_(ss, 'Sign-up Setup', SU_SETUP); fixHead_(ss0, SU_SETUP); ss0.appendRow([id, suN || '', suD, '', suB.length ? JSON.stringify(suB) : '', String(suNeed || '').replace(/\s+/g, ' ').trim().slice(0, 60)]); }
   log_(ss, 'ANNOUNCEMENT', u.name, (status === 'PUBLISHED' ? 'Published ' : 'Suggested ') + type + ': ' + title + (suOn ? ' (with sign-up)' : ''));
   return { ok: true, status: status, waiting: status === 'PENDING' ? annWho_({ TYPE: type, 'BY ROLE': u.role }) : '' };
 }
@@ -2087,15 +2087,15 @@ function annImage(token, fileId) {   // the picture of an announcement, for anyo
   if (!ok) throw new Error('Not allowed.');
   var b = DriveApp.getFileById(fileId).getBlob(); return { ok: true, data: 'data:' + b.getContentType() + ';base64,' + Utilities.base64Encode(b.getBytes()) };
 }
-var SU_SETUP = ['ANN ID', 'SLOTS', 'DEADLINE', 'CLOSED', 'BATCHES'], SU_HEAD = ['ANN ID', 'SN', 'NAME', 'UNIT', 'ON', 'STATUS', 'BATCH', 'CONTACT'];
+var SU_SETUP = ['ANN ID', 'SLOTS', 'DEADLINE', 'CLOSED', 'BATCHES', 'NEED FILE'], SU_HEAD = ['ANN ID', 'SN', 'NAME', 'UNIT', 'ON', 'STATUS', 'BATCH', 'CONTACT', 'FILE']; // NEED FILE: what the cadet must upload to sign up (Ex. Parent's consent), VIE Dec 14
 function suMap_(ss, sn) {   // announcement id -> { slots, deadline, closed, open, count, mine }
   var M = {}, st = ss.getSheetByName('Sign-up Setup'); if (!st || st.getLastRow() < 2) return M;
-  var td = today_(); objs_(st, SU_SETUP).forEach(function (r) { var dl = tsx_(r.DEADLINE).slice(0, 10), cl = String(r.CLOSED).toUpperCase() === 'YES'; var bt = []; try { bt = JSON.parse(String(r.BATCHES || '[]')); } catch (eJ) {} M[String(r['ANN ID'])] = { slots: parseInt(r.SLOTS, 10) || 0, deadline: dl, closed: cl, open: !cl && (!dl || td <= dl), count: 0, mine: false, mineBatch: 0, row: r._row, batches: (bt || []).map(function (b, i) { return { n: i + 1, label: String(b.label || ''), slots: parseInt(b.slots, 10) || 0, count: 0 }; }) }; });
-  var sg = ss.getSheetByName('Sign-ups'); if (sg && sg.getLastRow() > 1) objs_(sg, SU_HEAD).forEach(function (r) { var m = M[String(r['ANN ID'])]; if (m && String(r.STATUS).toUpperCase() === 'JOINED') { m.count++; var bi = parseInt(r.BATCH, 10) || 0; if (bi >= 1 && bi <= m.batches.length) m.batches[bi - 1].count++; if (sn && String(r.SN).toUpperCase() === sn) { m.mine = true; m.mineBatch = bi; } } });
+  var td = today_(); objs_(st, SU_SETUP).forEach(function (r) { var dl = tsx_(r.DEADLINE).slice(0, 10), cl = String(r.CLOSED).toUpperCase() === 'YES'; var bt = []; try { bt = JSON.parse(String(r.BATCHES || '[]')); } catch (eJ) {} M[String(r['ANN ID'])] = { slots: parseInt(r.SLOTS, 10) || 0, deadline: dl, closed: cl, open: !cl && (!dl || td <= dl), count: 0, mine: false, mineBatch: 0, mineFile: '', need: String(r['NEED FILE'] || ''), row: r._row, batches: (bt || []).map(function (b, i) { return { n: i + 1, label: String(b.label || ''), slots: parseInt(b.slots, 10) || 0, count: 0 }; }) }; });
+  var sg = ss.getSheetByName('Sign-ups'); if (sg && sg.getLastRow() > 1) objs_(sg, SU_HEAD).forEach(function (r) { var m = M[String(r['ANN ID'])]; if (m && String(r.STATUS).toUpperCase() === 'JOINED') { m.count++; var bi = parseInt(r.BATCH, 10) || 0; if (bi >= 1 && bi <= m.batches.length) m.batches[bi - 1].count++; if (sn && String(r.SN).toUpperCase() === sn) { m.mine = true; m.mineBatch = bi; m.mineFile = annFileOut_(r.FILE) ? annFileOut_(r.FILE).name : ''; } } });
   return M;
 }
-function suOut_(m) { if (!m) return null; var bs = m.batches.map(function (b) { return { n: b.n, label: b.label, slots: b.slots, count: b.count, full: !!b.slots && b.count >= b.slots }; }); return { slots: m.slots, deadline: m.deadline, closed: m.closed, open: m.open, count: m.count, mine: m.mine, mineBatch: m.mineBatch, batches: bs, full: bs.length ? bs.every(function (b) { return b.full; }) : (!!m.slots && m.count >= m.slots) }; }
-function annJoin(token, id, join, batch) {
+function suOut_(m) { if (!m) return null; var bs = m.batches.map(function (b) { return { n: b.n, label: b.label, slots: b.slots, count: b.count, full: !!b.slots && b.count >= b.slots }; }); return { slots: m.slots, deadline: m.deadline, closed: m.closed, open: m.open, count: m.count, mine: m.mine, mineBatch: m.mineBatch, need: m.need, mineFile: m.mineFile, batches: bs, full: bs.length ? bs.every(function (b) { return b.full; }) : (!!m.slots && m.count >= m.slots) }; }
+function annJoin(token, id, join, batch, file) {
   var w = who_(token), u = w.u, ss = w.ss; id = String(id || ''); var sn = String(u.sn).toUpperCase();
   if (u.role !== 'CADET' && u.role !== 'OFFICER' && u.role !== 'STAFF') return { ok: false, msg: 'Only cadets, cadet officers and training staff can sign up.' };
   var a = objs_(sh_(ss, 'Announcements', ANN_HEAD), ANN_HEAD).filter(function (x) { return x.ID === id; })[0]; if (!a || a.STATUS !== 'PUBLISHED') return { ok: false, msg: 'This announcement is not available.' };
@@ -2106,14 +2106,17 @@ function annJoin(token, id, join, batch) {
     var sg = sh_(ss, 'Sign-ups', SU_HEAD); fixHead_(sg, SU_HEAD); sg.getRange('A:B').setNumberFormat('@'); sg.getRange('H:H').setNumberFormat('@');
     var mine = objs_(sg, SU_HEAD).filter(function (r) { return String(r['ANN ID']) === id && String(r.SN).toUpperCase() === sn; })[0], was = mine && String(mine.STATUS).toUpperCase() === 'JOINED';
     if (join === true || join === 'true') {
-      var bn = 0;
+      var bn = 0, ftag = '';
+      if (m.need && file && file.data) { if (!m.open) return { ok: false, msg: m.closed ? 'The sign-up is closed.' : 'The sign-up deadline has passed.' }; var sf = suFileSave_(file, sn); if (!sf.ok) return sf; ftag = sf.tag; }
+      if (m.need && !ftag && !(mine && annFileOut_(mine.FILE))) return { ok: false, msg: 'Please upload the ' + m.need + ' first (PDF or picture), then press the button again.' };
+      if (ftag && was) { sg.getRange(mine._row, 9).setValue(ftag); if (!m.batches.length || (parseInt(mine.BATCH, 10) || 0) === (parseInt(batch, 10) || 0)) return { ok: true, su: suOut_(suMap_(ss, sn)[id]) }; }
       if (m.batches.length) { bn = parseInt(batch, 10) || 0; if (bn < 1 || bn > m.batches.length) return { ok: false, msg: 'Please choose a date / time.' }; if (was && (parseInt(mine.BATCH, 10) || 0) === bn) return { ok: true, su: suOut_(m) }; }
       else if (was) return { ok: true, su: suOut_(m) };
       if (!m.open) return { ok: false, msg: m.closed ? 'The sign-up is closed.' : 'The sign-up deadline has passed.' };
       if (m.batches.length) { var bb = m.batches[bn - 1]; if (bb.slots && bb.count >= bb.slots) return { ok: false, msg: 'Batch ' + bn + ' (' + bb.label + ') is full. Please choose another one.' }; }
       else if (m.slots && m.count >= m.slots) return { ok: false, msg: 'The slots are full (' + m.slots + ').' };
       var unit = u.role === 'CADET' ? [u.COMPANY, u.PLATOON].filter(String).join(' / ') : String(u.COMPANY || u.POSITION || roleTxt_(u)), ph = String(u['CONTACT NR'] || '');
-      if (mine) sg.getRange(mine._row, 3, 1, 6).setValues([[u.name, unit, stamp_(), 'JOINED', bn || '', ph]]); else sg.appendRow([id, sn, u.name, unit, stamp_(), 'JOINED', bn || '', ph]);
+      if (mine) { sg.getRange(mine._row, 3, 1, 6).setValues([[u.name, unit, stamp_(), 'JOINED', bn || '', ph]]); if (ftag) sg.getRange(mine._row, 9).setValue(ftag); } else sg.appendRow([id, sn, u.name, unit, stamp_(), 'JOINED', bn || '', ph, ftag]);
     } else {
       if (!was) return { ok: true, su: suOut_(m) };
       if (!m.open) return { ok: false, msg: 'The sign-up is already closed, so it can no longer be cancelled here. Please tell the one who posted it.' };
@@ -2128,9 +2131,23 @@ function annSignups(token, id) {   // the list of those who are willing to join:
   var w = need_(token), u = w.u, ss = w.ss; id = String(id || ''); var a = objs_(sh_(ss, 'Announcements', ANN_HEAD), ANN_HEAD).filter(function (x) { return x.ID === id; })[0];
   if (!a) return { ok: false, msg: 'Announcement not found.' }; if (!suAllowed_(u, a)) return { ok: false, msg: 'Only the one who posted it, the Training Staff and the Admin can see the list.' };
   var m = suMap_(ss, '')[id]; if (!m) return { ok: false, msg: 'This announcement has no sign-up.' };
-  var rows = [], cancelled = 0, sg = ss.getSheetByName('Sign-ups'); if (sg && sg.getLastRow() > 1) objs_(sg, SU_HEAD).forEach(function (r) { if (String(r['ANN ID']) !== id) return; if (String(r.STATUS).toUpperCase() === 'JOINED') rows.push({ sn: String(r.SN), name: String(r.NAME), unit: String(r.UNIT), on: tsx_(r.ON), batch: parseInt(r.BATCH, 10) || 0, contact: String(r.CONTACT || '') }); else cancelled++; });
+  var rows = [], cancelled = 0, sg = ss.getSheetByName('Sign-ups'); if (sg && sg.getLastRow() > 1) objs_(sg, SU_HEAD).forEach(function (r) { if (String(r['ANN ID']) !== id) return; if (String(r.STATUS).toUpperCase() === 'JOINED') rows.push({ sn: String(r.SN), name: String(r.NAME), unit: String(r.UNIT), on: tsx_(r.ON), batch: parseInt(r.BATCH, 10) || 0, contact: String(r.CONTACT || ''), file: annFileOut_(r.FILE) }); else cancelled++; });
   rows.sort(function (x, y) { return x.batch - y.batch || (x.unit < y.unit ? -1 : x.unit > y.unit ? 1 : x.name < y.name ? -1 : 1); });
   return { ok: true, title: a.TITLE, su: suOut_(m), rows: rows, cancelled: cancelled };
+}
+// The file a cadet uploads to sign up (Ex. Parent's consent): PDF or picture, 8 MB at most, kept in Drive "Sign-up Files"
+function suFileSave_(f, sn) {
+  var m = /^data:([\w.+\/-]+);base64,([A-Za-z0-9+\/=]+)$/.exec(String(f.data || '')), name = String(f.name || 'file').replace(/[\\\/:*?"<>|]/g, ' ').trim().slice(0, 80) || 'file';
+  if (!m || !/\.(pdf|jpe?g|png|heic|webp|docx?)$/i.test(name)) return { ok: false, msg: 'The file must be a PDF, a picture (JPG / PNG) or a Word file.' };
+  var bytes = Utilities.base64Decode(m[2]); if (bytes.length > ANN_FILE_MAX) return { ok: false, msg: 'The file is too big (8 MB at most). Take the photo again in a smaller size.' };
+  var id = driveSub_('Sign-up Files').createFile(Utilities.newBlob(bytes, m[1], sn + ' - ' + name)).getId(); return { ok: true, tag: id + '|' + sn + ' - ' + name };
+}
+function suFile(token, annId, sn) {   // the one who posted it, the Training Staff, the Admin, or the cadet who uploaded it
+  var w = who_(token), u = w.u, ss = w.ss; annId = String(annId || ''); sn = String(sn || u.sn || '').toUpperCase();
+  var a = objs_(sh_(ss, 'Announcements', ANN_HEAD), ANN_HEAD).filter(function (x) { return x.ID === annId; })[0]; if (!a) throw new Error('Not found.');
+  if (!(suAllowed_(u, a) || String(u.sn).toUpperCase() === sn)) throw new Error('Not allowed.');
+  var sg = ss.getSheetByName('Sign-ups'), r = sg ? objs_(sg, SU_HEAD).filter(function (x) { return String(x['ANN ID']) === annId && String(x.SN).toUpperCase() === sn; })[0] : null, f = r && annFileOut_(r.FILE); if (!f) throw new Error('No file uploaded.');
+  var b = DriveApp.getFileById(f.id).getBlob(); return { ok: true, name: f.name, data: 'data:' + b.getContentType() + ';base64,' + Utilities.base64Encode(b.getBytes()) };
 }
 function annSignupClose(token, id, closed) {
   var w = need_(token), u = w.u, ss = w.ss; id = String(id || ''); var a = objs_(sh_(ss, 'Announcements', ANN_HEAD), ANN_HEAD).filter(function (x) { return x.ID === id; })[0];
