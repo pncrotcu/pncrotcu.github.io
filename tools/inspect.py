@@ -261,3 +261,11 @@ if "mq" in TXT.split():
         j = H.index("STATUS"); print("\nMail Queue status:", dict(_C(str(r[j]) for r in v[1:])))
         q = H.index("QUEUED ON") if "QUEUED ON" in H else 1
         print(" WAITING by day:", dict(_C(str(r[q])[:10] if not isinstance(r[q], dict) else "date" for r in v[1:] if str(r[j]) == "WAITING")))
+
+if "ann" in TXT.split():
+    v = post({"admin": "export", "key": k, "sheet": "Announcements"}).get("v") or []
+    H = [str(h) for h in v[0]] if v else []
+    print("\nAnnouncements header:", H)
+    for r in v[1:][-10:]:
+        d = dict(zip(H, r))
+        print(" ann", str(d.get("ID"))[:12], d.get("STATUS"), "TYPE", d.get("TYPE"), "IMAGE:", repr(str(d.get("IMAGE", ""))[:60]), "FILE:", repr(str(d.get("FILE", ""))[:40]))
