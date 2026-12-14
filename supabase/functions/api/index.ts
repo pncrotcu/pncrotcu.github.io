@@ -217,6 +217,11 @@ async function admin(b: any) {
     });
     return { v: { ok: true, removed: n } };
   }
+  if (b.admin === 'fileGet') { // one saved file (Ex. a sign-up consent) for the old Apps Script to copy into Google Drive
+    const id = String(b.id || '').replace(/[^\w-]/g, ''); const [m] = await sql`select id, folder, name, mime, size from gs_files where id = ${id}`; if (!m) return { e: 'No such file.' };
+    const u = await storage.get(id); let bin = ''; for (let i = 0; i < u.length; i += 32768) bin += String.fromCharCode(...u.subarray(i, i + 32768));
+    return { v: { id, name: m.name, mime: m.mime, folder: m.folder, data: btoa(bin) } };
+  }
   if (b.admin === 'filecheck') { // is a saved file really in Storage? (sizes only)
     const ids: string[] = Array.isArray(b.ids) ? b.ids.map(String) : [];
     const rows = await sql`select id, folder, size from gs_files where id = any(${ids})`; const out: any[] = [];
