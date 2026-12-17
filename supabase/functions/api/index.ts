@@ -16,7 +16,7 @@ const env: Record<string, any> = {
   OWNER_EMAIL: E('OWNER_EMAIL') || E('GMAIL_USER'),
   TZ: 'Asia/Manila',
   MAIL_QUOTA: Number(E('MAIL_QUOTA', '450')),
-  MAIL_OK: !!(E('GMAIL_USER') && E('GMAIL_APP_PASSWORD')),
+  MAIL_OK: !!(E('GMAIL_USER') && (E('GMAIL_APP_PASSWORD') || (E('SMTP_HOST') && E('SMTP_PASS')))),
   BOOK_NAME: E('BOOK_NAME', 'PNC ROTC Portal')
 };
 const SETUP_KEY = E('SETUP_KEY');
@@ -87,17 +87,24 @@ async function mailer(m: any, retry = false) {
   try { await job; } finally { mPending--; }
 }
 async function mailRetry() { // oldest first; stops at the first failure (Gmail still refusing)
-  const rows = await sql`select k, v from gs_kv where scope = 'MQ' order by k limit 25`; let sent = 0;
+  // Brevo free plan = 300 a day: waiting emails use at most RETRY_DAY of them, so new emails of the day still go out
+  const day = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10), RETRY_DAY = Number(E('RETRY_DAY', '180'));
+  const [o] = await sql`select v from gs_kv where scope = 'M' and k = ${'RQ|' + day}`; const used = Number(o && o.v || 0);
+  const lim = Math.max(0, Math.min(12, RETRY_DAY - used));
+  const rows = lim ? await sql`select k, v from gs_kv where scope = 'MQ' order by k limit ${lim}` : []; let sent = 0;
   for (const r of rows) {
     try { await mailer(mailUnpack(r.v), true); } catch (_) { break; }
     await sql`delete from gs_kv where scope = 'MQ' and k = ${r.k}`; sent++;
   }
+  if (sent) await sql`insert into gs_kv (scope, k, v) values ('M', ${'RQ|' + day}, ${String(sent)}) on conflict (scope, k) do update set v = (coalesce(gs_kv.v, '0')::int + ${sent})::text`;
   const [{ n }] = await sql`select count(*)::int as n from gs_kv where scope = 'MQ'`;
   return { sent, waiting: n };
 }
 async function mailer0(m: any) {
   if (!env.MAIL_OK) throw new Error('Gmail is not set (GMAIL_USER / GMAIL_APP_PASSWORD secrets missing).');
-  if (!tx) tx = nodemailer.createTransport({ host: 'smtp.gmail.com', port: 465, secure: true, auth: { user: E('GMAIL_USER'), pass: E('GMAIL_APP_PASSWORD') } });
+  // SMTP_HOST / SMTP_USER / SMTP_PASS (e.g. Brevo, port 587) take over from Gmail when set; the sender address stays GMAIL_USER
+  if (!tx) tx = E('SMTP_HOST') ? nodemailer.createTransport({ host: E('SMTP_HOST'), port: Number(E('SMTP_PORT', '587')), secure: E('SMTP_PORT', '587') === '465', auth: { user: E('SMTP_USER'), pass: E('SMTP_PASS') } })
+    : nodemailer.createTransport({ host: 'smtp.gmail.com', port: 465, secure: true, auth: { user: E('GMAIL_USER'), pass: E('GMAIL_APP_PASSWORD') } });
   const att: any[] = [];
   for (const b of [].concat(m.attachments || [])) if (b) att.push({ filename: b.getName ? b.getName() || 'file' : 'file', content: b.bytes, contentType: b.type });
   for (const [cid, b] of Object.entries(m.inlineImages || {})) if (b) att.push({ filename: cid, content: (b as any).bytes, contentType: (b as any).type, cid });
