@@ -2051,7 +2051,8 @@ function postAnnouncement(token, type, batt, company, platoon, title, body, suOn
 }
 var ANN_TAGS = ['b', 'strong', 'i', 'em', 'u', 's', 'br', 'p', 'div', 'ul', 'ol', 'li', 'blockquote', 'h3'];
 function annClean_(h) {
-  h = String(h || '').replace(/<(script|style|iframe|object|embed|svg|math|template|noscript|textarea|select|button)[\s\S]*?<\/\1\s*>/gi, '').replace(/<!--[\s\S]*?-->/g, '');
+  h = String(h || '').replace(/<a\b[^>]*?href\s*=\s*["']?(https?:\/\/[^"'\s>]+)["']?[^>]*>([\s\S]*?)<\/a\s*>/gi, function (m, u, t) { return t.indexOf(u) >= 0 ? t : t + ' ' + u + ' '; })   // pasted hyperlinks keep their address (shown as an Open link button)
+    .replace(/<(script|style|iframe|object|embed|svg|math|template|noscript|textarea|select|button)[\s\S]*?<\/\1\s*>/gi, '').replace(/<!--[\s\S]*?-->/g, '');
   return h.replace(/<\/?([a-zA-Z][a-zA-Z0-9]*)\b[^>]*>/g, function (m, t) { t = t.toLowerCase(); if (ANN_TAGS.indexOf(t) < 0) return ''; if (t === 'br') return '<br>'; return m.charAt(1) === '/' ? '</' + t + '>' : '<' + t + '>'; }).replace(/<(?![a-z\/])/gi, '&lt;');
 }
 function annPlain_(body) { var s = String(body || ''); if (!/^HTML:/.test(s)) return s.trim(); return s.slice(5).replace(/<br>|<\/(p|div|li|h3|blockquote)>/gi, '\n').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim(); }
@@ -2644,11 +2645,12 @@ function taskSetStatus(token, id, status, remarks, alsoSame) {
   if (status === 'VERIFIED' || status === 'RETURNED') { mates.forEach(function (m) { if (m.ID !== r.ID) notify_(w.ss, m['OFFICER SN'], 'TASK', 'Task ' + status.toLowerCase(), m.TITLE + (remarks ? ': ' + remarks : ''), 'tasks' + tref_(m.TITLE)); }); notify_(w.ss, r['OFFICER SN'], 'TASK', 'Task ' + status.toLowerCase(), r.TITLE + (remarks ? ': ' + remarks : ''), 'tasks' + tref_(r.TITLE)); var om = mailOf_(w.ss, r['OFFICER SN']); taskMail_(om.email, UNIT + (status === 'VERIFIED' ? ': Task verified - ' : ': Task returned - ') + r.TITLE, om.name, status === 'VERIFIED' ? '<p>Good job! Your accomplishment for <b>' + esc_(r.TITLE) + '</b> was <b>verified</b> by ' + esc_(w.u.name) + '.</p>' + (remarks ? '<p>Remarks: ' + esc_(remarks) + '</p>' : '') : '<p>Your accomplishment for <b>' + esc_(r.TITLE) + '</b> was <b>returned</b> by ' + esc_(w.u.name) + '. Please fix it and submit again.</p>' + (remarks ? '<blockquote>' + esc_(remarks) + '</blockquote>' : '')); }
   return { ok: true };
 }
-function taskCanDel_(u, r) { var by = String(r['ASSIGNED BY SN'] || '').toUpperCase(); if (!by) return adminTac_(u); return by === String(u.sn).toUpperCase() && (!!u.staff || !!u.admin || r.STATUS !== 'VERIFIED'); }
+function taskCanDel_(u, r) { if (u && u.admin) return true;   // the Admin accounts may delete any task (VIE, Dec 17)
+  var by = String(r['ASSIGNED BY SN'] || '').toUpperCase(); if (!by) return adminTac_(u); return by === String(u.sn).toUpperCase() && (!!u.staff || !!u.admin || r.STATUS !== 'VERIFIED'); }
 function taskDelete(token, id) {
   var w = need_(token), s = sh_(w.ss, 'Tasks', TASK_HEAD), lock = LockService.getScriptLock(); lock.waitLock(20000);
   try { var r = objs_(s, TASK_HEAD).filter(function (x) { return String(x.ID) === String(id); })[0]; if (!r) return { ok: false, msg: 'Task not found.' };
-    if (!taskCanDel_(w.u, r)) throw new Error('Only the one who gave this task can delete it.');
+    if (!taskCanDel_(w.u, r)) throw new Error('Only the one who gave this task, or an Admin, can delete it.');
     var kids = objs_(s, TASK_HEAD).filter(function (x) { return x['PARENT ID'] === id || (r['TEAM ID'] && x['TEAM ID'] === r['TEAM ID'] && x.ID !== id); }).map(function (x) { return x._row; }).sort(function (a, b) { return b - a; }); var rows = kids.concat([r._row]).sort(function (a, b) { return b - a; }); rows.forEach(function (n) { delRow_(s, n); }); log_(w.ss, 'TASK', w.u.name, 'Deleted task: ' + r.TITLE + ' (' + r['OFFICER NAME'] + ')'); return { ok: true }; } finally { lock.releaseLock(); }
 }
 // Cadet Officer: update progress, or submit the accomplishment for verification.
@@ -3007,7 +3009,7 @@ function adminCadets(token) {
   var w = recOnly_(token), c = ctx_(w.ss);
   return cadets_(w.ss, false, true).sort(function (a, b) { return a.NAME < b.NAME ? -1 : 1; }).map(function (r) {
     var g = null; try { g = r.STATUS === 'ACTIVE' ? calc_(c, r['STUDENT NUMBER']) : null; } catch (e) { g = null; } var o = { sn: r['STUDENT NUMBER'], name: r.NAME, dob: profDob_(r.DOB), dobIso: dobNorm_(r.DOB), GENDER: String(r.GENDER || '').toUpperCase(), status: r.STATUS, registrar: r.REGISTRAR, hc: r['HARD COPY'], abs: g ? g.abs : '', dropped: g ? g.dropped : false, final: g && g.finalReady ? g.finalGrade : '', remark: g ? (g.dropped ? 'DROPPED' : g.remark) : '', dropType: r['DROP TYPE'] || '', dropReason: r['DROP REASON'] || '', dropOn: String(r['DROPPED ON'] || '').slice(0, 10), cocc: isCocc_(r) };
-    REC_FIELDS.forEach(function (f) { o[f] = r[f]; }); return o;
+    REC_FIELDS.forEach(function (f) { o[f] = r[f]; }); o.LN = String(r.LN || ''); o.GN = String(r.GN || ''); o.MN = String(r.MN || ''); return o;
   });
 }
 // Menu: cadets from the old list with no valid unit (blank, COCC, ...) get an automatic unit: companies fill in order, females 3RD. HQ platoons are left for the Admin.
@@ -3063,6 +3065,18 @@ function adminSave1_(w, sn, f, status) {
   if ((moving || toActive) && capOf_(co, pl) && full_(slotCounts_(w.ss, String(p['STUDENT NUMBER']).toUpperCase()), b, co, pl, gen)) return { ok: false, msg: fullMsg_(co, pl, gen) + ' The places go to the cadets who were confirmed first. Choose a platoon with a vacancy (see the SLOTS tab of the sheet), or move or drop someone first.' };
   var a = w.ss.getSheetByName('AER'), ch = [];
   if (gen !== g0) { setv_(a, p._row, AH, 'GENDER', gen); ch.push('GENDER'); }
+  // name (VIE, Dec 17): Last / First / Middle name; NAME, MI and FULL NAME follow and every other tab gets the new name
+  if (f.LN != null || f.GN != null || f.MN != null) {
+    var cl = function (v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().toUpperCase().slice(0, 60); };
+    var ln = f.LN != null ? cl(f.LN) : String(p.LN || ''), gn = f.GN != null ? cl(f.GN) : String(p.GN || ''), mn = f.MN != null ? cl(f.MN) : String(p.MN || '');
+    if (!ln || !gn) return { ok: false, msg: 'Last name and first name cannot be empty.' };
+    if (/[^A-Z\u00D1\u00C0-\u00DE .'\-]/.test(ln + gn + mn)) return { ok: false, msg: 'Names may only have letters, spaces, dots, hyphens and apostrophes.' };
+    if (ln !== String(p.LN || '') || gn !== String(p.GN || '') || mn !== String(p.MN || '')) {
+      var mm = mn && mn !== 'N/A' ? mn : '', mi = mm.charAt(0);
+      setRow_(a, p._row, AH, { LN: ln, GN: gn, MN: mn, MI: mi, NAME: ln + ', ' + gn + (mi ? ' ' + mi : ''), 'FULL NAME': fullName_(ln, gn, mn) }); ch.push('NAME');
+      var only = {}; only[String(p['STUDENT NUMBER']).toUpperCase()] = true; try { syncNames_(w.ss, only); } catch (eN) {}
+    }
+  }
   REC_FIELDS.forEach(function (h) { if (f[h] == null) return; var v = String(f[h]).trim().slice(0, 120); if (h === 'CONTACT NR' || h === 'BENEFICIARY CONTACT') { var mv = mob_(v); if (v && !mv) return; v = mv; } if (h === 'COURSE') v = v.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 6); if (v !== String(p[h])) { setv_(a, p._row, AH, h, v); ch.push(h); } });
   if (f.DOB != null && String(f.DOB).trim() !== '') { var nd = dobNorm_(f.DOB); if (!/^\d{4}-\d{2}-\d{2}$/.test(nd) || nd < '1950-01-01' || nd > today_()) return { ok: false, msg: 'Please enter a valid date of birth.' }; if (nd !== dobNorm_(p.DOB)) { setDob_(a, p._row, nd); ch.push('DOB'); } }
   if (b === 'COCC') { if (String(p.COCC || '').toUpperCase() !== 'YES') { setv_(a, p._row, AH, 'COCC', 'YES'); ch.push('COCC'); } } else { if (p.BATTALION === 'COCC' && p.COCC === 'YES') { setv_(a, p._row, AH, 'COCC', ''); setv_(a, p._row, AH, 'COCC LEADS', ''); ch.push('COCC'); } } // COCC follows the unit
