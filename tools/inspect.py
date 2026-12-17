@@ -276,3 +276,8 @@ if "filecheck" in TXT.split():
     pf = post({"admin": "export", "key": k, "sheet": "Photo Files"}).get("v") or []
     ids = [i for i in ids if i] + [str(r[1]) for r in pf[1:3] if len(r) > 1]
     print("\nfilecheck:", json.dumps(post({"admin": "filecheck", "key": k, "ids": ids})))
+
+if "voice" in TXT.split():
+    v = post({"admin": "export", "key": k, "sheet": "Voice"}).get("v") or []
+    print("\nVoice header:", v[0] if v else None)
+    for r in v[1:]: print(" voice row ID:", repr(r[0])[:30], type(r[0]).__name__, "len", len(r))
