@@ -294,3 +294,10 @@ if "admins" in TXT.split():
     v = post({"admin": "export", "key": k, "sheet": "Admins"}).get("v") or []
     print("\nAdmins header:", v[0] if v else None)
     for r in v[1:]: print(" admin row: position=", repr(r[3] if len(r) > 3 else ""), "| status=", repr(r[5] if len(r) > 5 else ""))
+
+if "cron" in TXT.split():
+    import hashlib, urllib.request as _u
+    ck = hashlib.sha256((k + "-cron").encode()).hexdigest()[:40]
+    for i in range(2):
+        r = _u.urlopen(_u.Request(u, data=json.dumps({"cron": ck}).encode(), headers={"Content-Type": "text/plain"}), timeout=280).read().decode()
+        print("\ncron run", i + 1, ":", r[:400])
