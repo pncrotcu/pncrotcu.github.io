@@ -293,4 +293,4 @@ if "annlinks" in TXT.split():
 if "admins" in TXT.split():
     v = post({"admin": "export", "key": k, "sheet": "Admins"}).get("v") or []
     print("\nAdmins header:", v[0] if v else None)
-    for r in v[1:]: print(" admin row: position=", repr(r[2] if len(r) > 2 else ""), "| cols:", [repr(x)[:25] if i in (2, 3, 4, 5) else "*" for i, x in enumerate(r)])
+    for r in v[1:]: print(" admin row: position=", repr(r[3] if len(r) > 3 else ""), "| status=", repr(r[5] if len(r) > 5 else ""))
