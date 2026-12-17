@@ -276,3 +276,21 @@ if "filecheck" in TXT.split():
     pf = post({"admin": "export", "key": k, "sheet": "Photo Files"}).get("v") or []
     ids = [i for i in ids if i] + [str(r[1]) for r in pf[1:3] if len(r) > 1]
     print("\nfilecheck:", json.dumps(post({"admin": "filecheck", "key": k, "ids": ids})))
+
+if "voice" in TXT.split():
+    v = post({"admin": "export", "key": k, "sheet": "Voice"}).get("v") or []
+    print("\nVoice header:", v[0] if v else None)
+    for r in v[1:]: print(" voice row ID:", repr(r[0])[:30], type(r[0]).__name__, "len", len(r))
+
+if "annlinks" in TXT.split():
+    import re as _re
+    v = post({"admin": "export", "key": k, "sheet": "Announcements"}).get("v") or []
+    H = [str(h) for h in v[0]] if v else []
+    for r in v[1:]:
+        d = dict(zip(H, r)); b = str(d.get("BODY") or "")
+        print(" ann", str(d.get("TITLE"))[:30], "| html" if b.startswith("HTML:") else "| text", "| links:", _re.findall(r'(?:https?://|www\.|[a-z0-9-]+\.(?:gle|ly|com|ph|net|org)/)[^\s<"\']{0,60}', b)[:6], "| a-tags:", b.count("<a"))
+
+if "admins" in TXT.split():
+    v = post({"admin": "export", "key": k, "sheet": "Admins"}).get("v") or []
+    print("\nAdmins header:", v[0] if v else None)
+    for r in v[1:]: print(" admin row: position=", repr(r[3] if len(r) > 3 else ""), "| status=", repr(r[5] if len(r) > 5 else ""))
