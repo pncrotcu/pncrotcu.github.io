@@ -289,3 +289,8 @@ if "annlinks" in TXT.split():
     for r in v[1:]:
         d = dict(zip(H, r)); b = str(d.get("BODY") or "")
         print(" ann", str(d.get("TITLE"))[:30], "| html" if b.startswith("HTML:") else "| text", "| links:", _re.findall(r'(?:https?://|www\.|[a-z0-9-]+\.(?:gle|ly|com|ph|net|org)/)[^\s<"\']{0,60}', b)[:6], "| a-tags:", b.count("<a"))
+
+if "admins" in TXT.split():
+    v = post({"admin": "export", "key": k, "sheet": "Admins"}).get("v") or []
+    print("\nAdmins header:", v[0] if v else None)
+    for r in v[1:]: print(" admin row: position=", repr(r[2] if len(r) > 2 else ""), "| cols:", [repr(x)[:25] if i in (2, 3, 4, 5) else "*" for i, x in enumerate(r)])
