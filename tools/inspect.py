@@ -294,3 +294,78 @@ if "admins" in TXT.split():
     v = post({"admin": "export", "key": k, "sheet": "Admins"}).get("v") or []
     print("\nAdmins header:", v[0] if v else None)
     for r in v[1:]: print(" admin row: position=", repr(r[3] if len(r) > 3 else ""), "| status=", repr(r[5] if len(r) > 5 else ""))
+
+if "cron" in TXT.split():
+    import hashlib, urllib.request as _u
+    ck = hashlib.sha256((k + "-cron").encode()).hexdigest()[:40]
+    for i in range(2):
+        r = _u.urlopen(_u.Request(u, data=json.dumps({"cron": ck}).encode(), headers={"Content-Type": "text/plain"}), timeout=280).read().decode()
+        print("\ncron run", i + 1, ":", r[:400])
+
+if "attcheck" in open("tools/inspect.txt").read().split():  # attendance vs time-in/out consistency (counts only, no names / numbers)
+    import collections as _c, re as _re
+    def _ex(n): return post({"admin": "export", "key": k, "sheet": n}).get("v") or []
+    def _n(x): return str(x).strip().upper().replace("-", "")
+    A, IO, AE, SL = _ex("ATTENDANCE"), _ex("Time In-Out"), _ex("AER"), _ex("Scan Log")
+    print("\n== attcheck ==")
+    print("ATTENDANCE header:", A[0] if A else None)
+    print("Time In-Out header:", IO[0] if IO else None)
+    print("ATTENDANCE SN kinds:", dict(_c.Counter(kind(r[0]) for r in A[1:])))
+    HA = {h: i for i, h in enumerate(AE[0])} if AE else {}
+    print("AER SN kinds:", dict(_c.Counter(kind(r[HA["STUDENT NUMBER"]]) for r in AE[1:])))
+    act = {}; 
+    for r in AE[1:]:
+        if r[HA["ROLE"]] == "CADET": act[_n(r[HA["STUDENT NUMBER"]])] = (str(r[HA["STATUS"]]), str(r[HA.get("DROP TYPE", 0)]) if "DROP TYPE" in HA else "", r[HA["COMPANY"]], r[HA["PLATOON"]], r[HA["STUDENT NUMBER"]])
+    cnt = _c.Counter(_n(r[0]) for r in A[1:] if str(r[0]).strip())
+    print("ATTENDANCE duplicate SNs (normalized):", sum(1 for x in cnt.values() if x > 1), "exact-string dups:", sum(1 for x in _c.Counter(str(r[0]) for r in A[1:]).values() if x > 1))
+    rows = {}
+    for r in A[1:]: rows.setdefault(_n(r[0]), []).append(r)
+    print("ATTENDANCE rows not in AER cadets:", sum(1 for s in rows if s not in act))
+    print("ATTENDANCE unit differs from AER (company/platoon):", sum(1 for s, rr in rows.items() if s in act and any((str(r[3]), str(r[4])) != (str(act[s][2]), str(act[s][3])) for r in rr)))
+    print("ATTENDANCE SN exact text differs from AER text:", sum(1 for s, rr in rows.items() if s in act and any(str(r[0]) != str(act[s][4]) for r in rr)))
+    for td in range(1, 16):
+        q = [r for r in IO[1:] if str(r[0]).strip() and int(float(r[0])) == td] if IO else []
+        if not q: continue
+        res = _c.Counter()
+        for r in q:
+            s = _n(r[1]); rr = rows.get(s, []); codes = [str(x[4 + td]) if len(x) > 4 + td else "" for x in rr]
+            tin = str(r[3]); tk = "MANUAL" if tin == "MANUAL" else ("time" if _re.match(r"^\d{1,2}:\d{2}", tin) else kind(r[3]) + ":" + _re.sub(r"[A-Za-z0-9]", "x", tin)[:8])
+            by = str(r[4]); bk = "slash(officer)" if "/" in by else ("empty" if not by else "other")
+            st = act.get(s, ("NOT IN AER", ""))[0]
+            res[(tk, bk, "rows=%d" % len(rr), "codes=" + ",".join(c or "blank" for c in codes), st[:20])] += 1
+        print("TD", td, "time-in/out rows:", len(q))
+        for kk, v in sorted(res.items(), key=lambda x: -x[1]): print("   ", v, kk)
+    pat = _c.Counter(_re.sub(r"\d", "#", str(r[4]))[:30] for r in SL[1:]) if SL else {}
+    print("Scan Log result patterns:", dict(pat.most_common(25)))
+
+if "nmcheck" in open("tools/inspect.txt").read().split():  # how names are stored (counts only)
+    import collections as _c
+    def _ex(n): return post({"admin": "export", "key": k, "sheet": n}).get("v") or []
+    def _sh(nm, r, H):
+        g = lambda c: str(r[H[c]]).strip() if c in H and H[c] < len(r) else ""
+        ln, gn, mn, mi = g("LN"), g("GN"), g("MN"), g("MI")
+        t = []
+        t.append("comma" if "," in nm else "nocomma")
+        if ln and gn:
+            if nm.upper().startswith(ln.upper() + ","): t.append("LN,first")
+            elif nm.upper().startswith(gn.upper()): t.append("GN-first")
+            elif nm.upper().startswith(ln.upper()): t.append("LN-first-nocomma")
+            else: t.append("other-order")
+            t.append("mi=" + ("1" if len(mi.replace(".", "")) == 1 else ("0" if not mi else "long")))
+        t.append("upper" if nm == nm.upper() else "mixed")
+        if nm and nm.split()[0].find("/") >= 0: t.append("rankslash")
+        return tuple(t)
+    for sheet in ("AER", "Accounts", "ATTENDANCE", "Roster of Cadets", "PERSONNEL", "Admins"):
+        v = _ex(sheet)
+        if not v: continue
+        H = {str(h): i for i, h in enumerate(v[0])}
+        col = "NAME" if "NAME" in H else ("FULL NAME" if "FULL NAME" in H else None)
+        if col is None: print("\nnmcheck", sheet, "no NAME col; header:", v[0][:12]); continue
+        cnt = _c.Counter()
+        for r in v[1:]:
+            nm = str(r[H[col]]).strip() if H[col] < len(r) else ""
+            if not nm: cnt[("empty",)] += 1; continue
+            role = str(r[H["ROLE"]]) if "ROLE" in H and H["ROLE"] < len(r) else ""
+            cnt[(role,) + _sh(nm, r, H)] += 1
+        print("\nnmcheck", sheet, "col", col, ":")
+        for kk, n in cnt.most_common(20): print("   ", n, kk)
