@@ -1,0 +1,142 @@
+AER                              507
+PERSONNEL                        14
+Photos                           1
+Accounts                         522
+ATTENDANCE                       525
+Time In-Out                      1121
+Weekday Reports                  7
+Reporting Setup                  6
+Special Attendance               1
+APTITUDE LOG                     61
+QUIZ-EXAM LOG                    1
+Confirmations                    1
+Announcements                    3
+Voice                            7
+Inquiries                        39
+Messages                         86
+Admins                           5
+Content                          3
+Tasks                            9
+Officer Attendance               6
+Staff Attendance                 10
+Evaluations                      1
+TS Survey                        1
+TS Eval Setup                    1
+Activity Log                     6149
+Scan Log                         2103
+Notices                          8
+TD Schedule                      16
+CODES                            40
+GRADES                           487
+Roster of Cadets                 505
+List of Beneficiaries            505
+Cadet Profile                    1
+Officers & Staff                 1
+Photo Files                      471
+Deleted Accounts                 5
+SLOTS                            40
+Email Log                        185
+Holidays                         1
+Import Undo                      1
+Lectures                         5
+Lecture Attendance               38
+Error Log                        1008
+Mail Queue                       453
+Form Setup                       9
+Ann Reads                        706
+Unit Seen                        487
+Data Lock                        1
+Count Snapshots                  4
+Unit Survey                      1
+Commandant Survey                1
+Makeup                           1
+Broadcast                        1
+Tab Seen                         539
+Notif Seen                       21
+Notifications                    71
+Special Events                   1
+Mail Opens                       1
+Asst Commandant Survey           1
+Task Comments                    4
+Shout Reactions                  11
+Sign-up Setup                    2
+Sign-ups                         236
+
+== Tasks ==
+header: ['ID', 'CREATED', 'ASSIGNED BY', 'ASSIGNED BY SN', 'OFFICER SN', 'OFFICER NAME', 'COMPANY', 'TITLE', 'DETAILS', 'DATE ASSIGNED', 'DUE DATE', 'STATUS', 'PROGRESS', 'ACCOMPLISHMENT', 'SUBMITTED ON', 'VERIFIED BY', 'VERIFIED ON', 'REMARKS', 'PARENT ID', 'ENTERED BY', 'TEAM ID', 'TEAM ROLE', 'ACKNOWLEDGED ON']
+rows: 8 row lengths: {18: 5, 23: 1, 22: 2}
+  ID                 {'str': 8}
+  CREATED            {'str': 8}
+  ASSIGNED BY        {'str': 8}
+  ASSIGNED BY SN     {'str': 8}
+  OFFICER SN         {'str': 8}
+  OFFICER NAME       {'str': 8}
+  COMPANY            {'str': 8}
+  TITLE              {'str': 8}
+  DETAILS            {'str': 8}
+  DATE ASSIGNED      {'str': 8}
+  DUE DATE           {'str': 8}
+  STATUS             {'str': 8}
+  PROGRESS           {'num': 8}
+  ACCOMPLISHMENT     {'empty': 7, 'str': 1}
+  SUBMITTED ON       {'empty': 7, 'str': 1}
+  VERIFIED BY        {'empty': 7, 'str': 1}
+  VERIFIED ON        {'empty': 7, 'str': 1}
+  REMARKS            {'empty': 7, 'str': 1}
+  PARENT ID          {'null': 5, 'empty': 3}
+  ENTERED BY         {'null': 5, 'empty': 3}
+  TEAM ID            {'null': 5, 'empty': 1, 'str': 2}
+  TEAM ROLE          {'null': 5, 'empty': 1, 'str': 2}
+  ACKNOWLEDGED ON    {'null': 7, 'str': 1}
+ID samples (masked shape): ['xxxxxxxx:str', 'xxxxxxxx:str', 'xxxxxxxx:str', 'xxxxxxxx:str', 'xxxxxxxx:str']
+with PARENT ID: 0 parent found (as text): 0 parent found (exact): 0
+STATUS: {'ASSIGNED': 7, 'VERIFIED': 1}
+TEAM ROLE: {'None': 5, '': 1, 'LEADER': 1, 'MEMBER': 1}
+dup IDs: 0
+
+== Error Log (not SLOW, last 40, masked) ==
+by fn/type (last 400): {'/SLOW': 215, 'pollAll/SLOW': 122, 'login/SLOW': 42, 'savePhoto/SLOW': 1, 'squadView/SLOW': 3, 'calendarInfo/SLOW': 4, 'myInquiries/SLOW': 1, 'getRegInfo/SLOW': 1, 'unitDashboard/SLOW': 1, 'myChain/SLOW': 1, 'replyCadet/SLOW': 3, 'getPhotos/SLOW': 1, 'listInquiryGroups/SLOW': 1, 'platoonView/SLOW': 3, 'repToday/SLOW': 1}
+
+== Positions (PERSONNEL, by role) ==
+  role=STAFF class= approved= batt='' company='' platoon='' unit2='' position='ADMIN NCO'
+  role=STAFF class= approved=YES batt='' company='' platoon='' unit2='' position='S7 ( CIVIL-MILITARY OPERATIONS ) / TRAINING STAFF NCO'
+  role=STAFF class= approved=YES batt='' company='' platoon='' unit2='' position='CORPS EXECUTIVE OFFICER / CORPS PERSONNEL'
+  role=STAFF class= approved=YES batt='' company='' platoon='' unit2='' position='TACTICAL NCO'
+  role=STAFF class= approved=YES batt='' company='' platoon='' unit2='' position='S4 ( LOGISTICS ) / TRAINING STAFF NCO'
+  role=STAFF class= approved=YES batt='' company='' platoon='' unit2='' position='ADMIN NCO'
+  role=STAFF class= approved=YES batt='' company='' platoon='' unit2='' position='ADMIN NCO'
+  role=OFFICER class=2ND approved=YES batt='1ST' company='ALPHA' platoon='' unit2='' position='S1 ( PERSONNEL ) / S7 ( CIVIL-MILITARY OPERATIONS )'
+  role=OFFICER class=2ND approved=YES batt='2ND' company='ECHO' platoon='' unit2='' position='S3 ( OPERATIONS AND TRAINING ) / S4 ( LOGISTICS )'
+  role=OFFICER class=2ND approved=YES batt='1ST' company='BRAVO' platoon='' unit2='' position='S3 ( OPERATIONS AND TRAINING )'
+  role=STAFF class= approved=YES batt='' company='' platoon='' unit2='' position='S2 ( INTELLIGENCE )'
+  role=STAFF class= approved=YES batt='' company='' platoon='' unit2='' position='CORPS COMMANDER'
+  role=STAFF class= approved=YES batt='' company='' platoon='' unit2='' position='TRAINING STAFF NCO / TACTICAL NCO'
+
+attDedupe: {'v': True}
+
+== attcheck ==
+ATTENDANCE header: ['STUDENT NUMBER', 'NAME', 'BATTALION', 'COMPANY', 'PLATOON', 'TD1', 'TD2', 'TD3', 'TD4', 'TD5', 'TD6', 'TD7', 'TD8', 'TD9', 'TD10', 'TD11', 'TD12', 'TD13', 'TD14', 'TD15']
+Time In-Out header: ['TD', 'STUDENT NUMBER', 'NAME', 'TIME IN', 'IN BY', 'TIME OUT', 'OUT BY', 'NOTE']
+ATTENDANCE SN kinds: {'str': 506, 'num': 1}
+AER SN kinds: {'str': 502, 'num': 4}
+ATTENDANCE duplicate SNs (normalized): 0 exact-string dups: 0
+ATTENDANCE rows not in AER cadets: 1
+ATTENDANCE unit differs from AER (company/platoon): 1
+ATTENDANCE SN exact text differs from AER text: 0
+TD 1 time-in/out rows: 441
+    364 ('MANUAL', 'other', 'rows=1', 'codes=P', 'ACTIVE')
+    74 ('time', 'empty', 'rows=1', 'codes=P', 'ACTIVE')
+    3 ('MANUAL', 'slash(officer)', 'rows=1', 'codes=P', 'ACTIVE')
+TD 2 time-in/out rows: 320
+    291 ('MANUAL', 'slash(officer)', 'rows=1', 'codes=P', 'ACTIVE')
+    26 ('MANUAL', 'empty', 'rows=1', 'codes=P', 'ACTIVE')
+    1 ('time', 'empty', 'rows=1', 'codes=P', 'ACTIVE')
+    1 ("date:{'$x': -", 'other', 'rows=1', 'codes=A', 'ACTIVE')
+    1 ('MANUAL', 'empty', 'rows=1', 'codes=A', 'ACTIVE')
+TD 3 time-in/out rows: 359
+    337 ('MANUAL', 'other', 'rows=1', 'codes=P', 'ACTIVE')
+    12 ('time', 'empty', 'rows=1', 'codes=P', 'ACTIVE')
+    10 ('MANUAL', 'empty', 'rows=1', 'codes=P', 'ACTIVE')
+Scan Log result patterns: {'P': 1194, 'CLEARED': 747, 'IN ##:## L': 86, 'IN ##:## L (TICK)': 74, 'A': 1}
+PROJECT CHECK: SAME as eibacyfgqyhnbgynirqr
+Sat Dec 19 12:14:44 UTC 2026
