@@ -337,3 +337,35 @@ if "attcheck" in open("tools/inspect.txt").read().split():  # attendance vs time
         for kk, v in sorted(res.items(), key=lambda x: -x[1]): print("   ", v, kk)
     pat = _c.Counter(_re.sub(r"\d", "#", str(r[4]))[:30] for r in SL[1:]) if SL else {}
     print("Scan Log result patterns:", dict(pat.most_common(25)))
+
+if "nmcheck" in open("tools/inspect.txt").read().split():  # how names are stored (counts only)
+    import collections as _c
+    def _ex(n): return post({"admin": "export", "key": k, "sheet": n}).get("v") or []
+    def _sh(nm, r, H):
+        g = lambda c: str(r[H[c]]).strip() if c in H and H[c] < len(r) else ""
+        ln, gn, mn, mi = g("LN"), g("GN"), g("MN"), g("MI")
+        t = []
+        t.append("comma" if "," in nm else "nocomma")
+        if ln and gn:
+            if nm.upper().startswith(ln.upper() + ","): t.append("LN,first")
+            elif nm.upper().startswith(gn.upper()): t.append("GN-first")
+            elif nm.upper().startswith(ln.upper()): t.append("LN-first-nocomma")
+            else: t.append("other-order")
+            t.append("mi=" + ("1" if len(mi.replace(".", "")) == 1 else ("0" if not mi else "long")))
+        t.append("upper" if nm == nm.upper() else "mixed")
+        if nm and nm.split()[0].find("/") >= 0: t.append("rankslash")
+        return tuple(t)
+    for sheet in ("AER", "Accounts", "ATTENDANCE", "Roster of Cadets", "PERSONNEL", "Admins"):
+        v = _ex(sheet)
+        if not v: continue
+        H = {str(h): i for i, h in enumerate(v[0])}
+        col = "NAME" if "NAME" in H else ("FULL NAME" if "FULL NAME" in H else None)
+        if col is None: print("\nnmcheck", sheet, "no NAME col; header:", v[0][:12]); continue
+        cnt = _c.Counter()
+        for r in v[1:]:
+            nm = str(r[H[col]]).strip() if H[col] < len(r) else ""
+            if not nm: cnt[("empty",)] += 1; continue
+            role = str(r[H["ROLE"]]) if "ROLE" in H and H["ROLE"] < len(r) else ""
+            cnt[(role,) + _sh(nm, r, H)] += 1
+        print("\nnmcheck", sheet, "col", col, ":")
+        for kk, n in cnt.most_common(20): print("   ", n, kk)
