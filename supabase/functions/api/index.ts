@@ -190,6 +190,7 @@ async function admin(b: any) {
   }
   if (b.admin === 'delete') { await sql`delete from gs_sheet where name = ${b.sheet}`; return { v: { ok: true } }; }
   if (b.admin === 'setup') return call('setup', []);
+  if (b.admin === 'attDedupe') { const out = await runner.run((inst: any) => inst.fns.attDedupe_(inst.fns.ss_())); return out.error ? { e: String((out.error && out.error.stack) || out.error).slice(0, 1500) } : { v: out.result }; }   // joins duplicate ATTENDANCE lines of one cadet now
   if (b.admin === 'grades') { const out = await runner.run((inst: any) => inst.fns.updateGrades_(inst.fns.ss_())); return out.error ? { e: String((out.error && out.error.stack) || out.error).slice(0, 1500) } : { v: out.result }; }
   if (b.admin === 'mailtest') { // sends one test email to the portal Gmail itself and tells what happened (no addresses shown)
     let err = ''; try { await mailer({ to: E('GMAIL_USER'), subject: 'PNC portal email test', body: 'This is a test from the PNC ROTC portal server. If you see this, emails work.' }, true); } catch (e: any) { err = String(e && e.message || e).replace(/[\w.+-]+@[\w.-]+/g, '<email>').slice(0, 300); }
