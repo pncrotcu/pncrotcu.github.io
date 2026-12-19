@@ -1,0 +1,44 @@
+commit: 8781a82a706791e0526e445e9fe506357b5314f5
+time: 2026-12-19T12:14:55Z
+build: success
+database: success
+server: success
+web: success success https://pncrotcu.github.io/
+ping: {"ok":true}
+login test: {"v":{"ok":false,"msg":"Wrong username or password."}} [http 200, 0.453256s]
+{"v":{"ok":false,"msg":"Too many wrong attempts. Please wait 10 minutes and try again."}} [http 200, 0.339417s]
+{"v":[{"name":"AER","rows":507},{"name":"PERSONNEL","rows":14},{"name":"Photos","rows":1},{"name":"Accounts","rows":522},{"name":"ATTENDANCE","rows":508},{"name":"Time In-Out","rows":1121},{"name":"Weekday Reports","rows":7},{"name":"Reporting Setup","rows":6},{"name":"Special Attendance","rows":1},{"name":"APTITUDE LOG","rows":61},{"name":"QUIZ-EXAM LOG","rows":1},{"name":"Confirmations","rows":1
+--- database log
+Target: project <project>
+Finished supabase link.
+Warning: --linked is deprecated and will be removed in v4. Use --remote instead
+Target: project pncrotcu portal (<project>) · production
+Remote database is up to date.
+--- server log
+Warning: --project-ref is deprecated and will be removed in v4. Use --remote=<ref> instead
+Target: project pncrotcu portal (<project>) · production
+Confirmed by --yes: Set 3 secrets on project pncrotcu portal (<project>) · production
+│
+◇  Setting secrets...
+Finished supabase secrets set.
+Warning: --project-ref is deprecated and will be removed in v4. Use --remote=<ref> instead
+Target: project pncrotcu portal (<project>) · production
+Confirmed by --yes: Set 4 secrets on project pncrotcu portal (<project>) · production
+│
+◇  Setting secrets...
+Finished supabase secrets set.
+Warning: --project-ref is deprecated and will be removed in v4. Use --remote=<ref> instead
+Target: project pncrotcu portal (<project>) · production
+Confirmed by --yes: Set 2 secrets on project pncrotcu portal (<project>) · production
+│
+◇  Setting secrets...
+Finished supabase secrets set.
+Warning: --project-ref is deprecated and will be removed in v4. Use --remote=<ref> instead
+Target: project pncrotcu portal (<project>) · production
+Confirmed by --yes: Deploy 1 Function on project pncrotcu portal (<project>) · production
+Uploading asset (api): supabase/functions/api/index.ts
+Uploading asset (api): supabase/functions/api/app.js
+Uploading asset (api): supabase/functions/api/gas.js
+Uploading asset (api): supabase/functions/api/runtime.js
+Deployed Functions on project <project>: api
+You can inspect your deployment in the Dashboard: https://supabase.com/dashboard/project/<project>/functions
