@@ -1,1 +1,1 @@
-cron attcheck
+attcheck
