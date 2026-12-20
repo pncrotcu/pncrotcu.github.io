@@ -302,6 +302,9 @@ if "cron" in TXT.split():
         r = _u.urlopen(_u.Request(u, data=json.dumps({"cron": ck}).encode(), headers={"Content-Type": "text/plain"}), timeout=280).read().decode()
         print("\ncron run", i + 1, ":", r[:400])
 
+if "attdedupe" in open("tools/inspect.txt").read().split():
+    print("\nattDedupe:", str(post({"admin": "attDedupe", "key": k}))[:1500])
+
 if "attcheck" in open("tools/inspect.txt").read().split():  # attendance vs time-in/out consistency (counts only, no names / numbers)
     import collections as _c, re as _re
     def _ex(n): return post({"admin": "export", "key": k, "sheet": n}).get("v") or []
