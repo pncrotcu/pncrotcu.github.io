@@ -35,7 +35,7 @@ var ROLES = { CADET: 'Cadet / Cadette', OFFICER: 'Cadet Officer', STAFF: 'Traini
 var TERMS = ['Prelim', 'Midterm', 'Final'];
 var PASSING = 60;   // PNC: a final grade of 60 and above is PASSED (the page colours grades green from 60 too)
 var AH = ['NR', 'LN', 'GN', 'MN', 'MI', 'STUDENT NUMBER', 'NAME', 'COURSE', 'GENDER', 'DOB', 'CONTACT NR', 'BENEFICIARIES', 'HOME ADDRESS', 'B TYPE', 'RELIGION', 'HEIGHT', 'PROVINCE', 'REGISTRAR', 'BATTALION', 'COMPANY', 'PLATOON', '1ST SEM GRADE', 'STATUS', 'EMAIL', 'ROLE', 'SECTION CODE', 'BENEFICIARY CONTACT', 'REGISTERED ON', 'HARD COPY', 'HARD COPY BY', 'HARD COPY ON', 'REQUIREMENTS', 'QR SENT', 'OFFICIAL ON', 'FULL NAME', 'POSITION', 'SQUAD', 'SQUAD LEADER', 'SQUAD ROLE', 'SQUAD MAILED', 'SQUAD LOCKED', 'PLATOON LEADER', 'INSTRUMENT', 'INSTRUMENT ON HAND', 'DROP TYPE', 'DROP REASON', 'DROPPED ON', 'DROPPED BY', 'COCC', 'COCC LEADS', 'MOVED FROM', 'MP PURPOSE', 'RANK', 'UNIT 2', 'CADET TYPE'];
-var DROP_TYPES = ['DROPPED', 'NOT RETURNING']; // DROPPED = enrolled but stopped (personal reasons...). NOT RETURNING = from the old list but did not enrol / register. Both stop attendance and free the platoon slot.
+var DROP_TYPES = ['DROPPED', 'NOT RETURNING', 'UNOFFICIALLY DROPPED'];   // UNOFFICIALLY DROPPED (VIE, Dec 20) = no hard copy by TD PEND_DROP_TD (set by autoPendDrop_); works like DROPPED. // DROPPED = enrolled but stopped (personal reasons...). NOT RETURNING = from the old list but did not enrol / register. Both stop attendance and free the platoon slot.
 var PH_HEAD = ['USERNAME', 'PHOTO', 'UPDATED'];
 var ADM_HEAD = ['USERNAME', 'NAME', 'EMAIL', 'POSITION', 'PASSWORD (type it here; it is hashed and erased)', 'STATUS', 'RANK'];
 var ANN_HEAD = ['ID', 'TIMESTAMP', 'TYPE', 'BATTALION', 'COMPANY', 'PLATOON', 'TITLE', 'BODY', 'BY', 'BY ROLE', 'STATUS', 'REVIEWED BY', 'REVIEWED ON', 'IMAGE', 'FILE']; // TYPE: OFFICIAL / UNIT. STATUS: PUBLISHED / PENDING / REJECTED / REMOVED
@@ -593,7 +593,7 @@ function cadetLookup(sn, ln, dob) {
   if (acct_(ss, csn)) return { ok: false, msg: 'This Student Number is already registered. Please log in instead.' };
   if (regClosed_(ss)) return { ok: false, msg: 'Online registration for cadets closed after TD ' + REG_CLOSE_TD + '. Please see the DMST office.' };
   var addr = String(r['HOME ADDRESS'] || '').split(','), prov = String(r.PROVINCE || '').trim() || (addr.length > 1 ? addr[addr.length - 1].trim() : ''), city = addr.length > 1 ? addr.slice(0, -1).join(',').trim() : String(addr[0] || '').trim();
-  if (r['DROP TYPE'] === 'DROPPED') return { ok: false, msg: 'Your record is marked DROPPED. Please see the DMST office if you want to come back.' };
+  if (r['DROP TYPE'] === 'DROPPED' || r['DROP TYPE'] === 'UNOFFICIALLY DROPPED') return { ok: false, msg: 'Your record is marked ' + r['DROP TYPE'] + '. Please see the DMST office if you want to come back.' };
   var un = normUnit_(r.BATTALION, r.COMPANY, r.PLATOON), moved = false;
   if (!unitOk_(un[0], un[1], un[2]) || gWrong_(r.GENDER, un[1], un[2]) || (r['DROP TYPE'] && full_(counts_(ss, csn), un[0], un[1], un[2], String(r.GENDER || '').toUpperCase()))) { un = ['', '', '']; moved = true; } // old place no longer exists / was given to someone else
   var token = Utilities.getUuid(); cache.put('CL|' + token, csn, 1800); cache.remove(key);
@@ -675,7 +675,7 @@ function submitRegistration(d) {
     var ex = null; if (role === 'CADET') { var pe = person_(ss, d.SN); if (pe._row && pe.ROLE === 'CADET') ex = pe; }
     if (ex) return { ok: false, msg: 'This Student Number is already registered. Please log in, or see the DMST office.' };
     if (mode && !ex) return { ok: false, msg: 'Record not found. Please verify again.' };
-    if (ex && ex['DROP TYPE'] === 'DROPPED') return { ok: false, msg: 'Your record is marked DROPPED. Please see the DMST office if you want to come back.' };
+    if (ex && (ex['DROP TYPE'] === 'DROPPED' || ex['DROP TYPE'] === 'UNOFFICIALLY DROPPED')) return { ok: false, msg: 'Your record is marked ' + ex['DROP TYPE'] + '. Please see the DMST office if you want to come back.' };
     if (role === 'CADET' && !ex) { var twin = objs_(ss.getSheetByName('AER'), AH).filter(function (r) { return r.ROLE === 'CADET' && r['DROP TYPE'] !== 'DROPPED' && String(r['STUDENT NUMBER']).trim().toUpperCase() !== String(d.SN).toUpperCase() && dupSame_(r, { LN: d.LN, GN: d.GN, MN: d.MN, DOB: d.DOB, EMAIL: d.EMAIL }); })[0]; if (twin) return { ok: false, msg: 'You are already registered as ' + nmFmt_(twin.NAME) + ' with Student Number ' + twin['STUDENT NUMBER'] + '. Please log in with that number. If that number is wrong, see the DMST office: the Admin will fix it (do not register again).' }; } // PNC v21.2: no second record for the same person
     var cls = role === 'OFFICER' ? String(d.CLASS || '') : ''; if (role === 'OFFICER' && cls !== '1ST' && cls !== '2ND') return { ok: false, msg: 'Please choose your Cadet Officer class (1st Class or 2nd Class).' };
     var c = slotCounts_(ss, ex ? String(ex['STUDENT NUMBER']).toUpperCase() : ''), b = '', co = '', p = '', auto = false; // the cadet's own old place does not count against the limit
@@ -1191,7 +1191,7 @@ function applyDrops_(ss) {
     if (t) {
       if (r['DROP TYPE'] !== t) setv_(a, r._row, AH, 'DROP TYPE', t);
       if (r.STATUS !== t) { setv_(a, r._row, AH, 'STATUS', t); if (!r['DROPPED ON']) setv_(a, r._row, AH, 'DROPPED ON', today_()); if (!r['DROPPED BY']) setv_(a, r._row, AH, 'DROPPED BY', 'SHEET'); log_(ss, t, 'SHEET', r.NAME + ' (' + r['STUDENT NUMBER'] + '): ' + (r['DROP REASON'] || 'no reason typed')); n++; }
-    } else if (r.STATUS === 'DROPPED' || r.STATUS === 'NOT RETURNING') {
+    } else if (r.STATUS === 'DROPPED' || r.STATUS === 'NOT RETURNING' || r.STATUS === 'UNOFFICIALLY DROPPED') {
       ['DROP REASON', 'DROPPED ON', 'DROPPED BY'].forEach(function (h) { setv_(a, r._row, AH, h, ''); }); var st = recomputeStatus_(ss, r._row); log_(ss, 'REINSTATE', 'SHEET', r.NAME + ' (' + r['STUDENT NUMBER'] + ') -> ' + st); n++;
     }
   });
@@ -1360,7 +1360,11 @@ function flushMailQueue_(ss) {
   if (sent) try { log_(ss, 'EMAIL', 'SYSTEM', 'Mail Queue: ' + sent + ' waiting email(s) sent'); } catch (el) {}
   return sent;
 }
-function sendMail_(o) { // every email goes through here so the logo (inline image) is attached when it is set
+// Data Privacy Act notice (VIE, Dec 20): at the end of every email the portal sends. mailShell_ emails have it inside the card; any other email gets it added here.
+var PRIVACY_TXT_ = 'DATA PRIVACY NOTICE: This email is intended only for the person it is addressed to and may contain personal information protected by the Data Privacy Act of 2012 (Republic Act No. 10173). The ' + UNIT_FULL + ' collects and uses personal data only for ROTC enrollment, training and records. If you received this email by mistake, please let us know by replying, then delete it. Do not copy, forward or share its contents.';
+var PRIVACY_HTML_ = '<p style="color:#667060;font-size:11px;border-top:1px solid #d5d9cd;padding-top:8px;margin-top:8px">' + PRIVACY_TXT_ + '</p>';
+function privacyAdd_(o) { if (o.htmlBody) { if (o.htmlBody.indexOf('Republic Act No. 10173') < 0) o.htmlBody += PRIVACY_HTML_; } else if (o.body != null && String(o.body).indexOf('Republic Act No. 10173') < 0) o.body = String(o.body) + '\n\n' + PRIVACY_TXT_; }
+function sendMail_(o) { privacyAdd_(o); // every email goes through here so the logo (inline image) is attached when it is set
   if (o.htmlBody && o.htmlBody.indexOf('cid:unit-logo') >= 0) { var b = logoBlob_(); if (b) o.inlineImages = { 'unit-logo': b }; else o.htmlBody = o.htmlBody.replace(/<td[^>]*><img[^>]*cid:unit-logo[^>]*><\/td>/, ''); }
   try { MailApp.sendEmail(o); mailLog_(o, 'SENT', ''); } catch (e) { mailLog_(o, 'FAILED', String(e && e.message || e).slice(0, 140)); throw e; }
 }
@@ -1372,7 +1376,7 @@ function mailHead_() {
   return '<table role="presentation" cellspacing="0" cellpadding="0" style="width:100%;background:#3b5a2a;color:#fff"><tr><td style="padding:10px 0 10px 16px;width:56px;vertical-align:middle"><img src="cid:unit-logo" width="48" height="48" alt="" style="display:block;border:0"></td><td style="padding:10px 16px 10px 12px;vertical-align:middle;color:#fff"><small style="letter-spacing:.5px">DEPARTMENT OF MILITARY SCIENCE AND TACTICS</small><br><b>' + esc_(UNIT_FULL) + '</b><br><small>' + esc_(SEM_LABEL) + '</small></td></tr></table>';
 }
 function mailShell_(name, inner, note) {
-  return '<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;border:1px solid #d5d9cd;border-radius:10px;overflow:hidden">' + mailHead_() + '<div style="padding:16px;color:#1d2419;line-height:1.5"><p>Dear <b>' + esc_(nmFmt_(name)) + '</b>,</p>' + inner + '<p style="margin-top:16px">-' + UNIT + ' Admin</p>' + (note ? '<div style="background:#f2f4ee;border-left:4px solid #3b5a2a;border-radius:6px;padding:10px 12px;font-size:13px;margin:10px 0">' + note + '</div>' : '') + '<p style="color:#667060;font-size:12px">This is an automated message from the ' + esc_(UNIT) + ' portal.</p></div></div>';
+  return '<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;border:1px solid #d5d9cd;border-radius:10px;overflow:hidden">' + mailHead_() + '<div style="padding:16px;color:#1d2419;line-height:1.5"><p>Dear <b>' + esc_(nmFmt_(name)) + '</b>,</p>' + inner + '<p style="margin-top:16px">-' + UNIT + ' Admin</p>' + (note ? '<div style="background:#f2f4ee;border-left:4px solid #3b5a2a;border-radius:6px;padding:10px 12px;font-size:13px;margin:10px 0">' + note + '</div>' : '') + '<p style="color:#667060;font-size:12px">This is an automated message from the ' + esc_(UNIT) + ' portal.</p>' + PRIVACY_HTML_ + '</div></div>';
 }
 
 // ---------- term boundaries (adjustable) ----------
@@ -2380,11 +2384,11 @@ function syncNames_(ss, only) { // only = optional { STUDENTNUMBER: true }; retu
 function staffDashboard(token) {
   var w = need_(token); if (!w.u.approver) throw new Error('Admin only.');
   var cc = CacheService.getScriptCache(), hit = cc.get('SD'); if (hit) { try { return JSON.parse(hit); } catch (e) {} }   // kept 30 seconds (the same for every Admin)
-  var list = cadets_(w.ss, false), c = ctx_(w.ss), D = { total: list.length, official: 0, noReg: 0, mismatch: 0, noHc: 0, dropped: 0, near: [], pending: [], mmList: [], regClosed: regClosed_(w.ss), companies: {} };
+  var list = cadets_(w.ss, false), c = ctx_(w.ss), D = { total: list.length, official: 0, noReg: 0, mismatch: 0, noHc: 0, dropped: 0, near: [], pending: [], mmList: [], regClosed: regClosed_(w.ss), companies: {}, pendFrom: PEND_FROM_TD, pendOn: pendRemindOn_(w.ss), pendDrop: pendDropInfo_(w.ss) }, psent = pendSent_(w.ss);
   list.forEach(function (r) {
     var co = r.BATTALION + ' / ' + r.COMPANY, o = D.companies[co] = D.companies[co] || { name: co, total: 0, official: 0, pending: 0, pHc: 0, pReg: 0, pMis: 0, present: 0, absent: 0, warned: 0, dropped: 0 }, unit = r.COMPANY + ' / ' + r.PLATOON; o.total++;
     if (r.STATUS === 'ACTIVE') { D.official++; o.official++; var g = calc_(c, r['STUDENT NUMBER']); (c.att[r['STUDENT NUMBER']] || []).forEach(function (x) { if (x === 'P' || x === 'L' || x === 'M') o.present++; else if (x === 'A') o.absent++; }); if (g.dropped) { D.dropped++; o.dropped++; } else if (g.abs >= WARN_AT) { o.warned++; D.near.push({ sn: r['STUDENT NUMBER'], name: r.NAME, unit: unit, abs: g.abs }); } }
-    else { o.pending++; if (r['HARD COPY'] !== 'SUBMITTED') o.pHc++; if (r.REGISTRAR === 'NAME MISMATCH') { o.pMis++; } else if (r.REGISTRAR !== 'ENROLLED') o.pReg++; if (r.REGISTRAR === 'NAME MISMATCH') D.mismatch++; else if (r.REGISTRAR !== 'ENROLLED') D.noReg++; if (r['HARD COPY'] !== 'SUBMITTED') D.noHc++; D.pending.push({ sn: r['STUDENT NUMBER'], name: r.NAME, unit: unit, registrar: r.REGISTRAR, hc: r['HARD COPY'] === 'SUBMITTED' }); }
+    else { o.pending++; if (r['HARD COPY'] !== 'SUBMITTED') o.pHc++; if (r.REGISTRAR === 'NAME MISMATCH') { o.pMis++; } else if (r.REGISTRAR !== 'ENROLLED') o.pReg++; if (r.REGISTRAR === 'NAME MISMATCH') D.mismatch++; else if (r.REGISTRAR !== 'ENROLLED') D.noReg++; if (r['HARD COPY'] !== 'SUBMITTED') D.noHc++; D.pending.push({ sn: r['STUDENT NUMBER'], name: r.NAME, unit: unit, registrar: r.REGISTRAR, hc: r['HARD COPY'] === 'SUBMITTED', st: r.STATUS, need: r['HARD COPY'] === 'SUBMITTED' ? [] : ['HARD COPY'], em: pendMailOk_(r), sent: psent[normSn_(r['STUDENT NUMBER'])] || '' }); }
   });
   D.companies = Object.keys(D.companies).sort().map(function (k) { var o = D.companies[k]; o.pct = o.present + o.absent ? r2_(o.present / (o.present + o.absent) * 100) : null; return o; }); D.ic = inCharge_(w.ss); try { var sj = JSON.stringify(D); if (sj.length < 90000) cc.put('SD', sj, 30); } catch (e3) {} return D;
 }
@@ -2406,6 +2410,55 @@ function enrollSummary(token) {
   offs.forEach(function (r) { S.officers.sex[gk_(r.GENDER)]++; if (r.CLS === '1ST') S.officers.c1++; else S.officers.c2++; });
   S.courses = Object.keys(by).sort().map(function (k) { return by[k]; });
   return S;
+}
+// ---------- Pending hard copy: one reminder email to each registered cadet who is not active yet (VIE, Dec 20) ----------
+var PEND_FROM_TD = 3;   // PNC: from the date of TD 3 the hourly job emails each one once
+var PEND_HEAD = ['STUDENT NUMBER', 'SENT ON', 'SENT BY', 'DEADLINE'];
+function pendRemindOn_(ss) { var d = tds_(ss)[PEND_FROM_TD - 1]; return !!d && today_() >= d; }
+function pendDeadline_(ss) { var t = tds_(ss), n = today_(); if (t[PEND_DROP_TD - 1] && t[PEND_DROP_TD - 1] > n) return { n: PEND_DROP_TD, date: t[PEND_DROP_TD - 1] }; for (var i = 0; i < t.length; i++) if (t[i] && t[i] > n) return { n: i + 1, date: t[i] }; return null; }   // the first TD after today (on a TD day, the next one)
+function pendRemindList_(ss) { var accs = acctSet_(ss); return cadets_(ss, false).filter(function (r) { return r.STATUS !== 'ACTIVE' && r.STATUS !== 'NOT REGISTERED ONLINE' && !/HOLD/.test(String(r.STATUS)) && r['HARD COPY'] !== 'SUBMITTED' && !!accs[String(r['STUDENT NUMBER']).trim().toUpperCase()]; }); }
+function pendSent_(ss) { var s = ss.getSheetByName('Pending Reminders'), m = {}; if (s && s.getLastRow() > 1) s.getRange(2, 1, s.getLastRow() - 1, 2).getValues().forEach(function (r) { m[normSn_(r[0])] = String(r[1]); }); return m; }
+function pendMailOk_(r) { return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(r.EMAIL || '').trim()); }
+function pendRemindMail_(r, td) {
+  var inner = '<p>This is a reminder that your ROTC enrollment for <b>' + esc_(SEM_LABEL) + '</b> is <b>not complete yet</b>: we have not received your <b>hard copy requirements</b>.</p>' +
+    '<p>Please bring them to the <b>DMST office, Monday to Friday, 8:00 AM to 5:00 PM</b>:</p><ol style="margin:6px 0"><li>ROTC Registration Form</li><li>Cadet Record Card</li><li>1st Semester Grade Card (transferees: ROTC 1st Semester / MS 1 Grade)</li><li>Photocopy of Class Schedule</li><li>Green Expanding Envelope (Long)</li></ol><p><small>Items 1 and 2 are filled in for you: log in, open <b>My Profile</b> and press <b>Download your forms</b>.</small></p>' +
+    '<p>Until your hard copy is received you will <b>not receive your attendance QR code and will not be counted in the attendance</b>.</p>' +
+    '<div style="background:#fdecea;border-radius:8px;padding:10px 14px"><b>Deadline:</b> cadets who have not submitted their hard copy requirements ' + (td ? '<b>before TD ' + td.n + ' (' + esc_(td.date) + ')</b>' : '<b>before the next Training Day</b>') + ' will be tagged as <b>UNOFFICIALLY DROPPED</b>.</div>' +
+    '<p>If you already submitted, please ignore this email or send an inquiry in the portal (Help &amp; Inquiries) so the office can check.</p>';
+  return { to: String(r.EMAIL).trim(), name: UNIT, subject: UNIT + ': Reminder - submit your hard copy requirements (' + SEM_LABEL + ')', htmlBody: mailShell_(r.NAME, inner) };
+}
+function pendSend_(ss, L, by, max, again) {
+  var s = sh_(ss, 'Pending Reminders', PEND_HEAD), sent = pendSent_(ss), td = pendDeadline_(ss), n = 0, noEmail = 0, failed = 0, left = 0; s.getRange('A:A').setNumberFormat('@');
+  for (var i = 0; i < L.length; i++) {
+    var r = L[i], k = normSn_(r['STUDENT NUMBER']); if (sent[k] && !again) continue;
+    if (!pendMailOk_(r)) { noEmail++; continue; }
+    if (n >= max) { left = L.length - i; break; }
+    var st = mailOrQueue_(pendRemindMail_(r, td));
+    if (st) { s.appendRow([String(r['STUDENT NUMBER']), stamp_(), by, td ? 'TD ' + td.n + ' (' + td.date + ')' : '']); sent[k] = stamp_(); n++; } else failed++;
+  }
+  if (n) log_(ss, 'EMAIL', by, 'Hard copy reminder emailed to ' + n + ' cadet(s)');
+  return { ok: true, sent: n, noEmail: noEmail, failed: failed, left: left };
+}
+// Automatic drop (VIE, Dec 20): on the date of TD PEND_DROP_TD, every registered cadet who is not active yet and has NO hard copy is tagged UNOFFICIALLY DROPPED, once. Reinstate as usual in Manage Cadet Records.
+var PEND_DROP_TD = 4;
+function autoPendDrop_(ss) {
+  var d = tds_(ss)[PEND_DROP_TD - 1]; if (!d || today_() < d) return 0;
+  var pr = PropertiesService.getScriptProperties(), key = 'PEND_DROP|' + d; if (pr.getProperty(key)) return 0;
+  var a = ss.getSheetByName('AER'), n = 0, why = 'No hard copy requirements by TD ' + PEND_DROP_TD + ' (' + d + ')'; fixHead_(a, AH);
+  pendRemindList_(ss).forEach(function (r) {
+    if (r['HARD COPY'] === 'SUBMITTED' || r['DROP TYPE'] || !r._row) return;
+    setv_(a, r._row, AH, 'DROP TYPE', 'UNOFFICIALLY DROPPED'); setv_(a, r._row, AH, 'DROP REASON', why); setv_(a, r._row, AH, 'DROPPED ON', today_()); setv_(a, r._row, AH, 'DROPPED BY', 'AUTO'); setv_(a, r._row, AH, 'STATUS', 'UNOFFICIALLY DROPPED'); n++;
+  });
+  pr.setProperty(key, stamp_() + ' (' + n + ')');
+  if (n) log_(ss, 'UNOFFICIALLY DROPPED', 'AUTO', n + ' cadet(s) without hard copy unofficially dropped on TD ' + PEND_DROP_TD);
+  return n;
+}
+function pendDropInfo_(ss) { var d = tds_(ss)[PEND_DROP_TD - 1] || ''; return { td: PEND_DROP_TD, date: d, done: d ? (PropertiesService.getScriptProperties().getProperty('PEND_DROP|' + d) || '') : '' }; }
+function autoPendRemind_(ss) { if (!pendRemindOn_(ss)) return 0; return pendSend_(ss, pendRemindList_(ss), 'AUTO', 40, false).sent; }   // hourly; the mail server spreads them out
+function sendPendRemind(token, sns) {   // Admin: email the ticked cadets now (again, even if already emailed)
+  var w = adminOnly_(token), want = {}; (sns || []).forEach(function (x) { want[normSn_(x)] = 1; });
+  var L = pendRemindList_(w.ss).filter(function (r) { return want[normSn_(r['STUDENT NUMBER'])]; }); if (!L.length) return { ok: false, msg: 'Tick at least one cadet who is registered online and has no hard copy yet.' };
+  return pendSend_(w.ss, L, w.u.name, 60, true);
 }
 function activityLog(token, type) {
   var w = need_(token); if (!w.u.approver) throw new Error('Admin only.');
@@ -3612,6 +3665,7 @@ function runNoticesTrigger() {
     try { cleanAER_(ss); } catch (e1) {}
     try { prepareNewSemester_(ss); } catch (e2) {}
     try { applyDrops_(ss); } catch (e2a) {}
+    try { autoPendDrop_(ss); } catch (e2p) {}   // no hard copy by TD PEND_DROP_TD = dropped (once)
     try { releaseUnregistered_(ss, false); } catch (e2b) {}
     try { recheckRegistrar_(ss); } catch (e3) {}
     try { slotsReport_(ss); } catch (e3a) {}
@@ -3624,6 +3678,7 @@ function runNoticesTrigger() {
     try { flushMailQueue_(ss); } catch (eq) {}
     try { runNotices_(ss, 400, '', true); } catch (e4) {}
     try { unitChangeMail_(ss); } catch (e4u) {}
+    try { autoPendRemind_(ss); } catch (e4p) {}   // hard copy reminder (from TD PEND_FROM_TD)
   });
 }
 function mailRun_(fn) {
