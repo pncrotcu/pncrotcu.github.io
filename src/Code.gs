@@ -35,7 +35,7 @@ var ROLES = { CADET: 'Cadet / Cadette', OFFICER: 'Cadet Officer', STAFF: 'Traini
 var TERMS = ['Prelim', 'Midterm', 'Final'];
 var PASSING = 60;   // PNC: a final grade of 60 and above is PASSED (the page colours grades green from 60 too)
 var AH = ['NR', 'LN', 'GN', 'MN', 'MI', 'STUDENT NUMBER', 'NAME', 'COURSE', 'GENDER', 'DOB', 'CONTACT NR', 'BENEFICIARIES', 'HOME ADDRESS', 'B TYPE', 'RELIGION', 'HEIGHT', 'PROVINCE', 'REGISTRAR', 'BATTALION', 'COMPANY', 'PLATOON', '1ST SEM GRADE', 'STATUS', 'EMAIL', 'ROLE', 'SECTION CODE', 'BENEFICIARY CONTACT', 'REGISTERED ON', 'HARD COPY', 'HARD COPY BY', 'HARD COPY ON', 'REQUIREMENTS', 'QR SENT', 'OFFICIAL ON', 'FULL NAME', 'POSITION', 'SQUAD', 'SQUAD LEADER', 'SQUAD ROLE', 'SQUAD MAILED', 'SQUAD LOCKED', 'PLATOON LEADER', 'INSTRUMENT', 'INSTRUMENT ON HAND', 'DROP TYPE', 'DROP REASON', 'DROPPED ON', 'DROPPED BY', 'COCC', 'COCC LEADS', 'MOVED FROM', 'MP PURPOSE', 'RANK', 'UNIT 2', 'CADET TYPE'];
-var DROP_TYPES = ['DROPPED', 'NOT RETURNING']; // DROPPED = enrolled but stopped (personal reasons...). NOT RETURNING = from the old list but did not enrol / register. Both stop attendance and free the platoon slot.
+var DROP_TYPES = ['DROPPED', 'NOT RETURNING', 'UNOFFICIALLY DROPPED'];   // UNOFFICIALLY DROPPED (VIE, Dec 20) = no hard copy by TD PEND_DROP_TD (set by autoPendDrop_); works like DROPPED. // DROPPED = enrolled but stopped (personal reasons...). NOT RETURNING = from the old list but did not enrol / register. Both stop attendance and free the platoon slot.
 var PH_HEAD = ['USERNAME', 'PHOTO', 'UPDATED'];
 var ADM_HEAD = ['USERNAME', 'NAME', 'EMAIL', 'POSITION', 'PASSWORD (type it here; it is hashed and erased)', 'STATUS', 'RANK'];
 var ANN_HEAD = ['ID', 'TIMESTAMP', 'TYPE', 'BATTALION', 'COMPANY', 'PLATOON', 'TITLE', 'BODY', 'BY', 'BY ROLE', 'STATUS', 'REVIEWED BY', 'REVIEWED ON', 'IMAGE', 'FILE']; // TYPE: OFFICIAL / UNIT. STATUS: PUBLISHED / PENDING / REJECTED / REMOVED
@@ -129,7 +129,7 @@ function stamp_() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:m
 // Google Sheets refuses to delete ALL the non-frozen rows ("it is not possible to delete all non-frozen rows"): add one spare row first, then delete.
 function delRows_(s, r, n) { n = n || 1; if (r + n - 1 >= s.getMaxRows() && r <= s.getFrozenRows() + 1) s.insertRowsAfter(s.getMaxRows(), 1); s.deleteRows(r, n); }
 function delRow_(s, r) { delRows_(s, r, 1); }
-function nmFmt_(n) { n = String(n || '').trim(); var sx = '', m = n.match(/^(.*?)(\s*\([^()]*\))$/); if (m && m[1].indexOf(',') >= 0) { n = m[1].trim(); sx = m[2]; } if (!n || n.indexOf(',') < 0) return n + sx; var a = n.split(','), L = a[0].trim().split(/\s+/), rk = ''; if (L.length > 1 && (/\//.test(L[0]) || /^(GEN|COL|LTC|MAJ|CPT|LT|1LT|2LT|CSM|SGM|MSG|SFC|SSG|SGT|CPL|PFC|PVT|CDT)$/.test(L[0]))) rk = L.shift(); var F = a.slice(1).join(' ').trim().split(/\s+/).filter(Boolean), mi = ''; if (F.length > 1) F.pop(); /* the last word is the middle-name slot: not shown, since some cadets typed a second given name there (VIE, Dec 20) */ var tc = function (x) { return x.toLowerCase().replace(/(^|[\s-])([a-z])/g, function (m, p, c) { return p + c.toUpperCase(); }); }; return (rk ? rk + ' ' : '') + tc(F.join(' ')) + (mi ? ' ' + mi : '') + ' ' + tc(L.join(' ')) + sx; }   // Rank First Last (VIE, Dec 20)
+function nmFmt_(n) { n = String(n || '').trim(); var sx = '', m = n.match(/^(.*?)(\s*\([^()]*\))$/); if (m && m[1].indexOf(',') >= 0) { n = m[1].trim(); sx = m[2]; } if (!n || n.indexOf(',') < 0) return n + sx; var a = n.split(','), L = a[0].trim().split(/\s+/), rk = ''; if (L.length > 1 && (/\//.test(L[0]) || /^(GEN|COL|LTC|MAJ|CPT|LT|1LT|2LT|CSM|SGM|MSG|SFC|SSG|SGT|CPL|PFC|PVT|CDT)$/.test(L[0]))) rk = L.shift(); var F = a.slice(1).join(' ').trim().split(/\s+/).filter(Boolean), mi = ''; if (F.length > 1 && /^[A-Z\u00D1]\.?$/i.test(F[F.length - 1])) F.pop(); /* the stored middle initial is not shown (VIE, Dec 20); a second given name stays */ var tc = function (x) { return x.toLowerCase().replace(/(^|[\s-])([a-z])/g, function (m, p, c) { return p + c.toUpperCase(); }); }; return (rk ? rk + ' ' : '') + tc(F.join(' ')) + (mi ? ' ' + mi : '') + ' ' + tc(L.join(' ')) + sx; }   // Rank First Last (VIE, Dec 20)
 function esc_(s) { return String(s).replace(/[&<>"]/g, function (x) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[x]; }); }
 function r2_(x) { return Math.round(x * 100) / 100; }
 function cl_(n) { var s = ''; while (n > 0) { var m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }
@@ -593,7 +593,7 @@ function cadetLookup(sn, ln, dob) {
   if (acct_(ss, csn)) return { ok: false, msg: 'This Student Number is already registered. Please log in instead.' };
   if (regClosed_(ss)) return { ok: false, msg: 'Online registration for cadets closed after TD ' + REG_CLOSE_TD + '. Please see the DMST office.' };
   var addr = String(r['HOME ADDRESS'] || '').split(','), prov = String(r.PROVINCE || '').trim() || (addr.length > 1 ? addr[addr.length - 1].trim() : ''), city = addr.length > 1 ? addr.slice(0, -1).join(',').trim() : String(addr[0] || '').trim();
-  if (r['DROP TYPE'] === 'DROPPED') return { ok: false, msg: 'Your record is marked DROPPED. Please see the DMST office if you want to come back.' };
+  if (r['DROP TYPE'] === 'DROPPED' || r['DROP TYPE'] === 'UNOFFICIALLY DROPPED') return { ok: false, msg: 'Your record is marked ' + r['DROP TYPE'] + '. Please see the DMST office if you want to come back.' };
   var un = normUnit_(r.BATTALION, r.COMPANY, r.PLATOON), moved = false;
   if (!unitOk_(un[0], un[1], un[2]) || gWrong_(r.GENDER, un[1], un[2]) || (r['DROP TYPE'] && full_(counts_(ss, csn), un[0], un[1], un[2], String(r.GENDER || '').toUpperCase()))) { un = ['', '', '']; moved = true; } // old place no longer exists / was given to someone else
   var token = Utilities.getUuid(); cache.put('CL|' + token, csn, 1800); cache.remove(key);
@@ -675,7 +675,7 @@ function submitRegistration(d) {
     var ex = null; if (role === 'CADET') { var pe = person_(ss, d.SN); if (pe._row && pe.ROLE === 'CADET') ex = pe; }
     if (ex) return { ok: false, msg: 'This Student Number is already registered. Please log in, or see the DMST office.' };
     if (mode && !ex) return { ok: false, msg: 'Record not found. Please verify again.' };
-    if (ex && ex['DROP TYPE'] === 'DROPPED') return { ok: false, msg: 'Your record is marked DROPPED. Please see the DMST office if you want to come back.' };
+    if (ex && (ex['DROP TYPE'] === 'DROPPED' || ex['DROP TYPE'] === 'UNOFFICIALLY DROPPED')) return { ok: false, msg: 'Your record is marked ' + ex['DROP TYPE'] + '. Please see the DMST office if you want to come back.' };
     if (role === 'CADET' && !ex) { var twin = objs_(ss.getSheetByName('AER'), AH).filter(function (r) { return r.ROLE === 'CADET' && r['DROP TYPE'] !== 'DROPPED' && String(r['STUDENT NUMBER']).trim().toUpperCase() !== String(d.SN).toUpperCase() && dupSame_(r, { LN: d.LN, GN: d.GN, MN: d.MN, DOB: d.DOB, EMAIL: d.EMAIL }); })[0]; if (twin) return { ok: false, msg: 'You are already registered as ' + nmFmt_(twin.NAME) + ' with Student Number ' + twin['STUDENT NUMBER'] + '. Please log in with that number. If that number is wrong, see the DMST office: the Admin will fix it (do not register again).' }; } // PNC v21.2: no second record for the same person
     var cls = role === 'OFFICER' ? String(d.CLASS || '') : ''; if (role === 'OFFICER' && cls !== '1ST' && cls !== '2ND') return { ok: false, msg: 'Please choose your Cadet Officer class (1st Class or 2nd Class).' };
     var c = slotCounts_(ss, ex ? String(ex['STUDENT NUMBER']).toUpperCase() : ''), b = '', co = '', p = '', auto = false; // the cadet's own old place does not count against the limit
@@ -1191,7 +1191,7 @@ function applyDrops_(ss) {
     if (t) {
       if (r['DROP TYPE'] !== t) setv_(a, r._row, AH, 'DROP TYPE', t);
       if (r.STATUS !== t) { setv_(a, r._row, AH, 'STATUS', t); if (!r['DROPPED ON']) setv_(a, r._row, AH, 'DROPPED ON', today_()); if (!r['DROPPED BY']) setv_(a, r._row, AH, 'DROPPED BY', 'SHEET'); log_(ss, t, 'SHEET', r.NAME + ' (' + r['STUDENT NUMBER'] + '): ' + (r['DROP REASON'] || 'no reason typed')); n++; }
-    } else if (r.STATUS === 'DROPPED' || r.STATUS === 'NOT RETURNING') {
+    } else if (r.STATUS === 'DROPPED' || r.STATUS === 'NOT RETURNING' || r.STATUS === 'UNOFFICIALLY DROPPED') {
       ['DROP REASON', 'DROPPED ON', 'DROPPED BY'].forEach(function (h) { setv_(a, r._row, AH, h, ''); }); var st = recomputeStatus_(ss, r._row); log_(ss, 'REINSTATE', 'SHEET', r.NAME + ' (' + r['STUDENT NUMBER'] + ') -> ' + st); n++;
     }
   });
@@ -1360,7 +1360,11 @@ function flushMailQueue_(ss) {
   if (sent) try { log_(ss, 'EMAIL', 'SYSTEM', 'Mail Queue: ' + sent + ' waiting email(s) sent'); } catch (el) {}
   return sent;
 }
-function sendMail_(o) { // every email goes through here so the logo (inline image) is attached when it is set
+// Data Privacy Act notice (VIE, Dec 20): at the end of every email the portal sends. mailShell_ emails have it inside the card; any other email gets it added here.
+var PRIVACY_TXT_ = 'DATA PRIVACY NOTICE: This email is intended only for the person it is addressed to and may contain personal information protected by the Data Privacy Act of 2012 (Republic Act No. 10173). The ' + UNIT_FULL + ' collects and uses personal data only for ROTC enrollment, training and records. If you received this email by mistake, please let us know by replying, then delete it. Do not copy, forward or share its contents.';
+var PRIVACY_HTML_ = '<p style="color:#667060;font-size:11px;border-top:1px solid #d5d9cd;padding-top:8px;margin-top:8px">' + PRIVACY_TXT_ + '</p>';
+function privacyAdd_(o) { if (o.htmlBody) { if (o.htmlBody.indexOf('Republic Act No. 10173') < 0) o.htmlBody += PRIVACY_HTML_; } else if (o.body != null && String(o.body).indexOf('Republic Act No. 10173') < 0) o.body = String(o.body) + '\n\n' + PRIVACY_TXT_; }
+function sendMail_(o) { privacyAdd_(o); // every email goes through here so the logo (inline image) is attached when it is set
   if (o.htmlBody && o.htmlBody.indexOf('cid:unit-logo') >= 0) { var b = logoBlob_(); if (b) o.inlineImages = { 'unit-logo': b }; else o.htmlBody = o.htmlBody.replace(/<td[^>]*><img[^>]*cid:unit-logo[^>]*><\/td>/, ''); }
   try { MailApp.sendEmail(o); mailLog_(o, 'SENT', ''); } catch (e) { mailLog_(o, 'FAILED', String(e && e.message || e).slice(0, 140)); throw e; }
 }
@@ -1372,7 +1376,7 @@ function mailHead_() {
   return '<table role="presentation" cellspacing="0" cellpadding="0" style="width:100%;background:#3b5a2a;color:#fff"><tr><td style="padding:10px 0 10px 16px;width:56px;vertical-align:middle"><img src="cid:unit-logo" width="48" height="48" alt="" style="display:block;border:0"></td><td style="padding:10px 16px 10px 12px;vertical-align:middle;color:#fff"><small style="letter-spacing:.5px">DEPARTMENT OF MILITARY SCIENCE AND TACTICS</small><br><b>' + esc_(UNIT_FULL) + '</b><br><small>' + esc_(SEM_LABEL) + '</small></td></tr></table>';
 }
 function mailShell_(name, inner, note) {
-  return '<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;border:1px solid #d5d9cd;border-radius:10px;overflow:hidden">' + mailHead_() + '<div style="padding:16px;color:#1d2419;line-height:1.5"><p>Dear <b>' + esc_(nmFmt_(name)) + '</b>,</p>' + inner + '<p style="margin-top:16px">-' + UNIT + ' Admin</p>' + (note ? '<div style="background:#f2f4ee;border-left:4px solid #3b5a2a;border-radius:6px;padding:10px 12px;font-size:13px;margin:10px 0">' + note + '</div>' : '') + '<p style="color:#667060;font-size:12px">This is an automated message from the ' + esc_(UNIT) + ' portal.</p></div></div>';
+  return '<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;border:1px solid #d5d9cd;border-radius:10px;overflow:hidden">' + mailHead_() + '<div style="padding:16px;color:#1d2419;line-height:1.5"><p>Dear <b>' + esc_(nmFmt_(name)) + '</b>,</p>' + inner + '<p style="margin-top:16px">-' + UNIT + ' Admin</p>' + (note ? '<div style="background:#f2f4ee;border-left:4px solid #3b5a2a;border-radius:6px;padding:10px 12px;font-size:13px;margin:10px 0">' + note + '</div>' : '') + '<p style="color:#667060;font-size:12px">This is an automated message from the ' + esc_(UNIT) + ' portal.</p>' + PRIVACY_HTML_ + '</div></div>';
 }
 
 // ---------- term boundaries (adjustable) ----------
@@ -1820,9 +1824,13 @@ function qzClear(token, term, type, label, sc) {
 // ---------- grading ----------
 function ctx_(ss) {
   var c = { tds: tds_(ss), te: termEnds_(ss), today: today_(), att: {}, apt: {}, qz: {}, rel: relState_(ss).on };
-  var off = {}; cadets_(ss, false).forEach(function (r) { var d = String(r['OFFICIAL ON'] || '').slice(0, 10); if (d) off[r['STUDENT NUMBER']] = d; });
-  // A TD that was held before the cadet became official is never an absence ('X'): no absence count, no -6 aptitude. Attendance points still count only what was attended.
-  vals_(ss.getSheetByName('ATTENDANCE')).forEach(function (r) { c.att[r[0]] = r.slice(5, 20).map(function (x, i) { x = String(x); return x === 'A' && off[r[0]] && c.tds[i] && c.tds[i] < off[r[0]] ? 'X' : x; }); });
+  var off = {}; cadets_(ss, false).forEach(function (r) { var d = String(r['OFFICIAL ON'] || '').slice(0, 10); if (d) off[r['STUDENT NUMBER']] = d; }); c.off = off; c.late = lateSet_(ss);
+  // TDs held before the cadet became official (VIE, Dec 21): they are ABSENCES (A) unless the Training Staff tagged the cadet as a LATE ENROLLEE (Makeup TD page).
+  // Tagged: never an absence ('X', no -6); the cadet makes them up (Late enrollees card). Not tagged: a held TD with no mark counts as A.
+  var av = vals_(ss.getSheetByName('ATTENDANCE')), held = []; for (var hi = 0; hi < 15; hi++) held.push(!!(c.tds[hi] && c.tds[hi] < c.today && av.some(function (r) { return r[5 + hi] === 'P' || r[5 + hi] === 'L' || r[5 + hi] === 'A'; })));
+  av.forEach(function (r) { c.att[r[0]] = r.slice(5, 20).map(function (x) { return String(x); }); });
+  Object.keys(off).forEach(function (k) { var a = c.att[k]; if (!a) { a = c.att[k] = []; while (a.length < 15) a.push(''); } var lt = !!c.late[String(k).toUpperCase()];
+    for (var i = 0; i < 15; i++) { if (!(c.tds[i] && c.tds[i] < off[k])) continue; if (lt && a[i] === 'A') a[i] = 'X'; else if (!lt && !a[i] && held[i]) a[i] = 'A'; } });
   var offSn = {}; vals_(officerAtt_(ss)).forEach(function (r) { var k = String(r[1]).toUpperCase(), i = Number(r[0]) - 1; if (!(i >= 0 && i < 15)) return; offSn[k] = 1; c.att[k] = c.att[k] || []; while (c.att[k].length < 15) c.att[k].push(''); c.att[k][i] = String(r[4]); }); // Cadet Officers: their TD attendance (marked by Training Staff / Admin) feeds the same record
   vals_(ss.getSheetByName('APTITUDE LOG')).forEach(function (r) { (c.apt[r[1]] = c.apt[r[1]] || []).push({ td: Number(r[3]), type: r[4], entry: r[6], pts: Number(r[7]) }); });
   var qdef = {}; c.hasQ = {}; vals_(ss.getSheetByName('QUIZ-EXAM LOG')).forEach(function (r) { if (r[2] === 'QUIZ') c.hasQ[r[1]] = 1; (c.qz[r[5]] = c.qz[r[5]] || []).push({ term: r[1], type: r[2], label: r[3], total: Number(r[4]), score: Number(r[7]) }); var td = Number(r[9]); if (td >= 1 && td <= 15) qdef[r[1] + '|' + r[2] + '|' + r[3]] = { term: r[1], type: r[2], label: r[3], total: Number(r[4]), td: td }; });
@@ -1831,22 +1839,28 @@ function ctx_(ss) {
   try { c.repMin = repMinutes_(ss, c); c.repReq = repSetup_(ss).req; c.repOn = {}; objs_(ss.getSheetByName('Accounts'), ACC).forEach(function (a) { if (a.ROLE === 'OFFICER' && String(a.APPROVED).toUpperCase() === 'YES') c.repOn[String(a.USERNAME).toUpperCase()] = 1; }); cadets_(ss, false).forEach(function (r) { if (isCocc_(r)) c.repOn[String(r['STUDENT NUMBER']).toUpperCase()] = 1; }); } catch (er) { c.repOn = {}; }
   return c;
 }
+// TD index i was held before this cadet became official (late enrollee): never an absence; it is made up through Makeup TD > Late enrollees
+function lateTd_(c, sn, i) { var o = (c.off || {})[sn] || (c.off || {})[String(sn).toUpperCase()]; return !!(o && c.tds[i] && c.tds[i] < o && (c.late || {})[String(sn).toUpperCase()]); }
+// Late enrollee tags (set by hand by the Training Staff / Admins on the Makeup TD page). Tab "Late Enrollees".
+var LATE_HEAD = ['STUDENT NUMBER', 'NAME', 'TAGGED BY', 'TAGGED ON'];
+function lateSet_(ss) { var o = {}; objs_(sh_(ss, 'Late Enrollees', LATE_HEAD), LATE_HEAD).forEach(function (r) { if (r['STUDENT NUMBER']) o[String(r['STUDENT NUMBER']).toUpperCase()] = 1; }); return o; }
 function calc_(c, sn) {
   var a = c.att[sn] || [], ap = c.apt[sn] || [], qz = c.qz[sn] || [], o = { abs: 0, terms: [] }, cd = 0, cm = 0, ca = 0;
   a.forEach(function (x) { if (x === 'A') o.abs++; }); // M (makeup done) is not counted as an absence for the warning / drop, but it keeps the aptitude deduction
   o.dropped = o.abs >= DROP_AT;
   for (var t = 0; t < 3; t++) {
     var te = c.te || [5, 10, 15], f = t ? te[t - 1] : 0, en = te[t], nT = en - f, pr = 0, ab = 0;
-    var mk = 0; for (var i = f; i < en; i++) { if (a[i] === 'P' || a[i] === 'L' || a[i] === 'M') pr++; else if (a[i] === 'A') ab++; if (a[i] === 'M') mk++; }
+    var mk = 0, mkL = 0; for (var i = f; i < en; i++) { if (a[i] === 'P' || a[i] === 'L' || a[i] === 'M') pr++; else if (a[i] === 'A') ab++; if (a[i] === 'M') { mk++; if (lateTd_(c, sn, i)) mkL++; } }
     var ents = ap.filter(function (x) { return x.td > f && x.td <= en; }), dem = 0, mer = 0;
+    var absE = []; for (var ai = f; ai < en; ai++) if (a[ai] === 'A' || (a[ai] === 'M' && !lateTd_(c, sn, ai))) absE.push({ td: ai + 1, type: 'DEMERIT', entry: a[ai] === 'M' ? 'Absent (made up, the deduction stays)' : 'Absent', pts: ABS_PENALTY, abs: true }); // shown with the demerits; computed from attendance, so it goes away when the mark becomes P / L (VIE, Dec 20)
     ents.forEach(function (x) { if (x.type === 'MERIT') mer += x.pts; else dem += x.pts; });
-    cd += dem; cm += mer; ca += ab + mk;
+    cd += dem; cm += mer; ca += ab + mk - mkL; // a late enrollee's makeup of a TD held before the cadet became official has no -6 (VIE, Dec 21)
     var apt = Math.max(0, Math.min(100, 100 - cd - ABS_PENALTY * ca + cm));
     var qs = qz.filter(function (x) { return x.term === TERMS[t] && x.type === 'QUIZ'; }), ex = qz.filter(function (x) { return x.term === TERMS[t] && x.type === 'EXAM'; })[0];
     var qS = 0, qT = 0; qs.forEach(function (x) { qS += x.score; qT += x.total; });
     var rw = c.repOn && c.repOn[String(sn).toUpperCase()] ? REP_W : 0, repH = rw ? (((c.repMin || {})[String(sn).toUpperCase()] || [0, 0, 0])[t] || 0) / 60 : 0, repP = rw ? Math.min(1, repH / ((c.repReq || 20) * nT)) * rw : 0, attT = pr / nT * (40 - rw), attP = attT + repP, aptP = apt / 100 * 10, noQ = !(c.hasQ && c.hasQ[TERMS[t]]), quizP = qT ? qS / qT * 20 : 0, examP = ex && ex.total ? ex.score / ex.total * (noQ ? 30 + 20 : 30) : 0; // a term with no quiz at all: the quiz share goes to the exam (VIE, Dec 20)
     var done = !!(c.rel && c.rel[t]); // the grade shows (and the cadet is emailed) only after an Admin presses Release for that term (Overview > Release grades). Entering scores or an exam never opens it (VIE, Dec 20)
-    o.terms.push({ name: TERMS[t], done: done, noQ: noQ, present: pr, absent: ab, makeup: mk, att: r2_(attP), attTd: r2_(attT), rep: r2_(repP), repHours: r2_(repH), repReq: rw ? (c.repReq || 20) * nT : 0, apt: r2_(aptP), aptRaw: apt, quiz: r2_(quizP), exam: r2_(examP), grade: r2_(attP + aptP + quizP + examP), merits: ents.filter(function (x) { return x.type === 'MERIT'; }), demerits: ents.filter(function (x) { return x.type !== 'MERIT'; }),
+    o.terms.push({ name: TERMS[t], done: done, noQ: noQ, present: pr, absent: ab, makeup: mk, att: r2_(attP), attTd: r2_(attT), rep: r2_(repP), repHours: r2_(repH), repReq: rw ? (c.repReq || 20) * nT : 0, apt: r2_(aptP), aptRaw: apt, quiz: r2_(quizP), exam: r2_(examP), grade: r2_(attP + aptP + quizP + examP), merits: ents.filter(function (x) { return x.type === 'MERIT'; }), demerits: ents.filter(function (x) { return x.type !== 'MERIT'; }).concat(absE),
       quizzes: qs.map(function (x) { return { label: x.label, score: x.score, total: x.total }; }), examRec: ex ? { score: ex.score, total: ex.total } : null });
   }
   o.finalReady = o.terms[2].done; var T = o.terms; o.finalGrade = r2_(T[0].grade * 0.3 + T[1].grade * 0.3 + T[2].grade * 0.4);
@@ -1876,7 +1890,7 @@ function myStatus(token) {
   var rc0 = RC_; RC_ = null; try { var fl = LockService.getScriptLock(); if (LOCK_N_ || fl.tryLock(3000)) { try { fillAbsentThrottled_(ss); } finally { if (!LOCK_N_) fl.releaseLock(); } } } catch (ef) {} finally { RC_ = rc0 ? {} : null; }   // the write happens with the read-once cache off; then every tab is read fresh, once
   var c = ctx_(ss);
   var g = calc_(c, u.sn); o.abs = g.abs; o.dropped = g.dropped; o.dropAt = DROP_AT; o.warnAt = WARN_AT; o.penalty = ABS_PENALTY;
-  o.officialOn = String(u['OFFICIAL ON'] || '').slice(0, 10); try { o.special = specMine_(ss, u.sn); } catch (eS) { o.special = []; }
+  o.officialOn = String(u['OFFICIAL ON'] || '').slice(0, 10); o.lateTag = !!(c.late || {})[String(u.sn).toUpperCase()]; try { o.special = specMine_(ss, u.sn); } catch (eS) { o.special = []; }
   var dB_ = tdB_(ss); o.tds = c.tds.map(function (d, i) { return { n: i + 1, date: d, date2: i === 0 && dB_ ? dB_ : '', code: (c.att[u.sn] || [])[i] || '' }; });
   if (!g.dropped) { // a term's grade is only sent to the cadet once its last Training Day has arrived
     o.terms = g.terms.map(function (t) { return t.done ? t : { name: t.name, done: false, present: t.present, absent: t.absent }; });
@@ -2371,11 +2385,11 @@ function syncNames_(ss, only) { // only = optional { STUDENTNUMBER: true }; retu
 function staffDashboard(token) {
   var w = need_(token); if (!w.u.approver) throw new Error('Admin only.');
   var cc = CacheService.getScriptCache(), hit = cc.get('SD'); if (hit) { try { return JSON.parse(hit); } catch (e) {} }   // kept 30 seconds (the same for every Admin)
-  var list = cadets_(w.ss, false), c = ctx_(w.ss), D = { total: list.length, official: 0, noReg: 0, mismatch: 0, noHc: 0, dropped: 0, near: [], pending: [], mmList: [], regClosed: regClosed_(w.ss), companies: {} };
+  var list = cadets_(w.ss, false), c = ctx_(w.ss), D = { total: list.length, official: 0, noReg: 0, mismatch: 0, noHc: 0, dropped: 0, near: [], pending: [], mmList: [], regClosed: regClosed_(w.ss), companies: {}, pendFrom: PEND_FROM_TD, pendOn: pendRemindOn_(w.ss), pendDrop: pendDropInfo_(w.ss) }, psent = pendSent_(w.ss);
   list.forEach(function (r) {
     var co = r.BATTALION + ' / ' + r.COMPANY, o = D.companies[co] = D.companies[co] || { name: co, total: 0, official: 0, pending: 0, pHc: 0, pReg: 0, pMis: 0, present: 0, absent: 0, warned: 0, dropped: 0 }, unit = r.COMPANY + ' / ' + r.PLATOON; o.total++;
     if (r.STATUS === 'ACTIVE') { D.official++; o.official++; var g = calc_(c, r['STUDENT NUMBER']); (c.att[r['STUDENT NUMBER']] || []).forEach(function (x) { if (x === 'P' || x === 'L' || x === 'M') o.present++; else if (x === 'A') o.absent++; }); if (g.dropped) { D.dropped++; o.dropped++; } else if (g.abs >= WARN_AT) { o.warned++; D.near.push({ sn: r['STUDENT NUMBER'], name: r.NAME, unit: unit, abs: g.abs }); } }
-    else { o.pending++; if (r['HARD COPY'] !== 'SUBMITTED') o.pHc++; if (r.REGISTRAR === 'NAME MISMATCH') { o.pMis++; } else if (r.REGISTRAR !== 'ENROLLED') o.pReg++; if (r.REGISTRAR === 'NAME MISMATCH') D.mismatch++; else if (r.REGISTRAR !== 'ENROLLED') D.noReg++; if (r['HARD COPY'] !== 'SUBMITTED') D.noHc++; D.pending.push({ sn: r['STUDENT NUMBER'], name: r.NAME, unit: unit, registrar: r.REGISTRAR, hc: r['HARD COPY'] === 'SUBMITTED' }); }
+    else { o.pending++; if (r['HARD COPY'] !== 'SUBMITTED') o.pHc++; if (r.REGISTRAR === 'NAME MISMATCH') { o.pMis++; } else if (r.REGISTRAR !== 'ENROLLED') o.pReg++; if (r.REGISTRAR === 'NAME MISMATCH') D.mismatch++; else if (r.REGISTRAR !== 'ENROLLED') D.noReg++; if (r['HARD COPY'] !== 'SUBMITTED') D.noHc++; D.pending.push({ sn: r['STUDENT NUMBER'], name: r.NAME, unit: unit, registrar: r.REGISTRAR, hc: r['HARD COPY'] === 'SUBMITTED', st: r.STATUS, need: r['HARD COPY'] === 'SUBMITTED' ? [] : ['HARD COPY'], em: pendMailOk_(r), sent: psent[normSn_(r['STUDENT NUMBER'])] || '' }); }
   });
   D.companies = Object.keys(D.companies).sort().map(function (k) { var o = D.companies[k]; o.pct = o.present + o.absent ? r2_(o.present / (o.present + o.absent) * 100) : null; return o; }); D.ic = inCharge_(w.ss); try { var sj = JSON.stringify(D); if (sj.length < 90000) cc.put('SD', sj, 30); } catch (e3) {} return D;
 }
@@ -2397,6 +2411,55 @@ function enrollSummary(token) {
   offs.forEach(function (r) { S.officers.sex[gk_(r.GENDER)]++; if (r.CLS === '1ST') S.officers.c1++; else S.officers.c2++; });
   S.courses = Object.keys(by).sort().map(function (k) { return by[k]; });
   return S;
+}
+// ---------- Pending hard copy: one reminder email to each registered cadet who is not active yet (VIE, Dec 20) ----------
+var PEND_FROM_TD = 3;   // PNC: from the date of TD 3 the hourly job emails each one once
+var PEND_HEAD = ['STUDENT NUMBER', 'SENT ON', 'SENT BY', 'DEADLINE'];
+function pendRemindOn_(ss) { var d = tds_(ss)[PEND_FROM_TD - 1]; return !!d && today_() >= d; }
+function pendDeadline_(ss) { var t = tds_(ss), n = today_(); if (t[PEND_DROP_TD - 1] && t[PEND_DROP_TD - 1] > n) return { n: PEND_DROP_TD, date: t[PEND_DROP_TD - 1] }; for (var i = 0; i < t.length; i++) if (t[i] && t[i] > n) return { n: i + 1, date: t[i] }; return null; }   // the first TD after today (on a TD day, the next one)
+function pendRemindList_(ss) { var accs = acctSet_(ss); return cadets_(ss, false).filter(function (r) { return r.STATUS !== 'ACTIVE' && r.STATUS !== 'NOT REGISTERED ONLINE' && !/HOLD/.test(String(r.STATUS)) && r['HARD COPY'] !== 'SUBMITTED' && !!accs[String(r['STUDENT NUMBER']).trim().toUpperCase()]; }); }
+function pendSent_(ss) { var s = ss.getSheetByName('Pending Reminders'), m = {}; if (s && s.getLastRow() > 1) s.getRange(2, 1, s.getLastRow() - 1, 2).getValues().forEach(function (r) { m[normSn_(r[0])] = String(r[1]); }); return m; }
+function pendMailOk_(r) { return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(r.EMAIL || '').trim()); }
+function pendRemindMail_(r, td) {
+  var inner = '<p>This is a reminder that your ROTC enrollment for <b>' + esc_(SEM_LABEL) + '</b> is <b>not complete yet</b>: we have not received your <b>hard copy requirements</b>.</p>' +
+    '<p>Please bring them to the <b>DMST office, Monday to Friday, 8:00 AM to 5:00 PM</b>:</p><ol style="margin:6px 0"><li>ROTC Registration Form</li><li>Cadet Record Card</li><li>1st Semester Grade Card (transferees: ROTC 1st Semester / MS 1 Grade)</li><li>Photocopy of Class Schedule</li><li>Green Expanding Envelope (Long)</li></ol><p><small>Items 1 and 2 are filled in for you: log in, open <b>My Profile</b> and press <b>Download your forms</b>.</small></p>' +
+    '<p>Until your hard copy is received you will <b>not receive your attendance QR code and will not be counted in the attendance</b>.</p>' +
+    '<div style="background:#fdecea;border-radius:8px;padding:10px 14px"><b>Deadline:</b> cadets who have not submitted their hard copy requirements ' + (td ? '<b>before TD ' + td.n + ' (' + esc_(td.date) + ')</b>' : '<b>before the next Training Day</b>') + ' will be tagged as <b>UNOFFICIALLY DROPPED</b>.</div>' +
+    '<p>If you already submitted, please ignore this email or send an inquiry in the portal (Help &amp; Inquiries) so the office can check.</p>';
+  return { to: String(r.EMAIL).trim(), name: UNIT, subject: UNIT + ': Reminder - submit your hard copy requirements (' + SEM_LABEL + ')', htmlBody: mailShell_(r.NAME, inner) };
+}
+function pendSend_(ss, L, by, max, again) {
+  var s = sh_(ss, 'Pending Reminders', PEND_HEAD), sent = pendSent_(ss), td = pendDeadline_(ss), n = 0, noEmail = 0, failed = 0, left = 0; s.getRange('A:A').setNumberFormat('@');
+  for (var i = 0; i < L.length; i++) {
+    var r = L[i], k = normSn_(r['STUDENT NUMBER']); if (sent[k] && !again) continue;
+    if (!pendMailOk_(r)) { noEmail++; continue; }
+    if (n >= max) { left = L.length - i; break; }
+    var st = mailOrQueue_(pendRemindMail_(r, td));
+    if (st) { s.appendRow([String(r['STUDENT NUMBER']), stamp_(), by, td ? 'TD ' + td.n + ' (' + td.date + ')' : '']); sent[k] = stamp_(); n++; } else failed++;
+  }
+  if (n) log_(ss, 'EMAIL', by, 'Hard copy reminder emailed to ' + n + ' cadet(s)');
+  return { ok: true, sent: n, noEmail: noEmail, failed: failed, left: left };
+}
+// Automatic drop (VIE, Dec 20): on the date of TD PEND_DROP_TD, every registered cadet who is not active yet and has NO hard copy is tagged UNOFFICIALLY DROPPED, once. Reinstate as usual in Manage Cadet Records.
+var PEND_DROP_TD = 4;
+function autoPendDrop_(ss) {
+  var d = tds_(ss)[PEND_DROP_TD - 1]; if (!d || today_() < d) return 0;
+  var pr = PropertiesService.getScriptProperties(), key = 'PEND_DROP|' + d; if (pr.getProperty(key)) return 0;
+  var a = ss.getSheetByName('AER'), n = 0, why = 'No hard copy requirements by TD ' + PEND_DROP_TD + ' (' + d + ')'; fixHead_(a, AH);
+  pendRemindList_(ss).forEach(function (r) {
+    if (r['HARD COPY'] === 'SUBMITTED' || r['DROP TYPE'] || !r._row) return;
+    setv_(a, r._row, AH, 'DROP TYPE', 'UNOFFICIALLY DROPPED'); setv_(a, r._row, AH, 'DROP REASON', why); setv_(a, r._row, AH, 'DROPPED ON', today_()); setv_(a, r._row, AH, 'DROPPED BY', 'AUTO'); setv_(a, r._row, AH, 'STATUS', 'UNOFFICIALLY DROPPED'); n++;
+  });
+  pr.setProperty(key, stamp_() + ' (' + n + ')');
+  if (n) log_(ss, 'UNOFFICIALLY DROPPED', 'AUTO', n + ' cadet(s) without hard copy unofficially dropped on TD ' + PEND_DROP_TD);
+  return n;
+}
+function pendDropInfo_(ss) { var d = tds_(ss)[PEND_DROP_TD - 1] || ''; return { td: PEND_DROP_TD, date: d, done: d ? (PropertiesService.getScriptProperties().getProperty('PEND_DROP|' + d) || '') : '' }; }
+function autoPendRemind_(ss) { if (!pendRemindOn_(ss)) return 0; return pendSend_(ss, pendRemindList_(ss), 'AUTO', 40, false).sent; }   // hourly; the mail server spreads them out
+function sendPendRemind(token, sns) {   // Admin: email the ticked cadets now (again, even if already emailed)
+  var w = adminOnly_(token), want = {}; (sns || []).forEach(function (x) { want[normSn_(x)] = 1; });
+  var L = pendRemindList_(w.ss).filter(function (r) { return want[normSn_(r['STUDENT NUMBER'])]; }); if (!L.length) return { ok: false, msg: 'Tick at least one cadet who is registered online and has no hard copy yet.' };
+  return pendSend_(w.ss, L, w.u.name, 60, true);
 }
 // Audit log (VIE, Dec 14): who changed what and when. Search by type, by words (a name, a Student Number, a TD) and by date. Only the newest 20,000 rows are searched.
 function activityLog(token, type, opt) {
@@ -3668,6 +3731,7 @@ function runNoticesTrigger() {
     try { cleanAER_(ss); } catch (e1) {}
     try { prepareNewSemester_(ss); } catch (e2) {}
     try { applyDrops_(ss); } catch (e2a) {}
+    try { autoPendDrop_(ss); } catch (e2p) {}   // no hard copy by TD PEND_DROP_TD = dropped (once)
     try { releaseUnregistered_(ss, false); } catch (e2b) {}
     try { recheckRegistrar_(ss); } catch (e3) {}
     try { slotsReport_(ss); } catch (e3a) {}
@@ -3680,6 +3744,7 @@ function runNoticesTrigger() {
     try { flushMailQueue_(ss); } catch (eq) {}
     try { runNotices_(ss, 400, '', true); } catch (e4) {}
     try { unitChangeMail_(ss); } catch (e4u) {}
+    try { autoPendRemind_(ss); } catch (e4p) {}   // hard copy reminder (from TD PEND_FROM_TD)
   });
 }
 function mailRun_(fn) {
@@ -4393,6 +4458,7 @@ function releaseGrades(token, term, on) {
 // A Cadet Officer (or the Training Staff) records a makeup for an absent cadet; the Training Staff approves a date and an activity and marks it done (the TD becomes Present).
 // Everybody concerned is told: all the Training Team, and the Cadet Officers of that cadet's company. The cadet gets no message.
 var MK_HEAD = ['ID', 'CREATED', 'SN', 'NAME', 'UNIT', 'TD', 'REASON', 'STATUS', 'DECIDED BY', 'DECIDED ON', 'MAKEUP DATE', 'ACTIVITY', 'DONE BY', 'DONE ON', 'REMARKS'];
+var MK_LATE = 'LATE ENROLLEE MAKEUP'; function mkLate_(r) { return String(r.REASON || '').indexOf(MK_LATE) === 0; }
 var MK_MAX = 2, MK_DAYS = 14; // at most 2 makeups for each cadet, recorded within 14 days after the missed TD
 function mkOut_(r) { return { id: r.ID, on: tsx_(r.CREATED), sn: r.SN, name: r.NAME, unit: r.UNIT, td: Number(r.TD), reason: r.REASON, status: r.STATUS, by: r['DECIDED BY'], date: String(r['MAKEUP DATE'] || '').slice(0, 10), activity: r.ACTIVITY, remarks: r.REMARKS }; }
 function mkWho_(token) { var w = who_(token), u = w.u; if (!(u.staff || (u.role === 'OFFICER' && u.approved))) throw new Error('Training Staff and Cadet Officers only.'); return w; }
@@ -4404,7 +4470,7 @@ function mkTell_(ss, p, title, text) {
 function makeupAbsent(token) {
   var w = mkWho_(token), ss = w.ss, c = ctx_(ss), td = today_(), all = objs_(sh_(ss, 'Makeup', MK_HEAD), MK_HEAD), inScope = scope_(w, {}, false), out = [];
   cadets_(ss, true).filter(inScope).forEach(function (p) {
-    var sn = String(p['STUDENT NUMBER']).toUpperCase(), a = c.att[sn] || [], mine = all.filter(function (r) { return String(r.SN).toUpperCase() === sn && r.STATUS !== 'REJECTED'; });
+    var sn = String(p['STUDENT NUMBER']).toUpperCase(), a = c.att[sn] || [], mine = all.filter(function (r) { return String(r.SN).toUpperCase() === sn && r.STATUS !== 'REJECTED' && !mkLate_(r); });
     a.forEach(function (x, i) { if (x !== 'A' || !c.tds[i]) return; var d = c.tds[i], days = Math.floor((new Date(td + 'T00:00:00Z') - new Date(d + 'T00:00:00Z')) / 86400000), m = mine.filter(function (r) { return Number(r.TD) === i + 1; })[0];
       if (!m && days <= MK_DAYS && mine.length < MK_MAX) out.push({ sn: p['STUDENT NUMBER'], name: p.NAME, unit: p.COMPANY + ' / ' + p.PLATOON, td: i + 1, date: d, days: days }); });
   });
@@ -4414,7 +4480,7 @@ function makeupAbsent(token) {
 function makeupEligible(token, sc) {
   var w = mkWho_(token), ss = w.ss, c = ctx_(ss), all = objs_(sh_(ss, 'Makeup', MK_HEAD), MK_HEAD), inScope = scope_(w, sc || {}, true), out = [];
   cadets_(ss, true).filter(inScope).forEach(function (p) {
-    var sn = String(p['STUDENT NUMBER']).toUpperCase(), a = c.att[sn] || [], ab = 0, tds = [], done = all.filter(function (r) { return String(r.SN).toUpperCase() === sn && r.STATUS === 'DONE'; }).length;
+    var sn = String(p['STUDENT NUMBER']).toUpperCase(), a = c.att[sn] || [], ab = 0, tds = [], done = all.filter(function (r) { return String(r.SN).toUpperCase() === sn && r.STATUS === 'DONE' && !mkLate_(r); }).length;
     a.forEach(function (x, i) { if (x !== 'A' || !c.tds[i]) return; ab++; tds.push({ td: i + 1, date: c.tds[i] }); });
     if (ab >= WARN_AT && done < MK_MAX) out.push({ sn: p['STUDENT NUMBER'], name: p.NAME, unit: p.COMPANY + ' / ' + p.PLATOON, abs: ab, done: done, tds: tds });
   });
@@ -4439,9 +4505,42 @@ function makeupUndo(token, sn, td) {
   var p = person_(ss, sn); if (!p._row || p.ROLE !== 'CADET') return { ok: false, msg: 'Cadet not found.' }; if (!scope_(w, {}, false)(p)) return { ok: false, msg: 'That cadet is not in your company.' };
   var s = sh_(ss, 'Makeup', MK_HEAD), rows = objs_(s, MK_HEAD).filter(function (r) { return String(r.SN).toUpperCase() === sn && Number(r.TD) === td && r.STATUS === 'DONE'; });
   if (!rows.length) return { ok: false, msg: 'No done makeup found for TD ' + td + '.' };
-  var m = markAttendance(token, sn, td, {}, 'A'); if (!m.ok) return m;
+  var late = rows.some(mkLate_), m = markAttendance(token, sn, td, {}, late ? '' : 'A'); if (!m.ok) return m;
   rows.sort(function (a, b) { return b._row - a._row; }).forEach(function (r) { delRow_(s, r._row); });
-  log_(ss, 'MAKEUP', u.name, 'Makeup undone: TD ' + td + ' of ' + p.NAME + ' is ABSENT again'); return { ok: true };
+  log_(ss, 'MAKEUP', u.name, 'Makeup undone: TD ' + td + ' of ' + p.NAME + (late ? ' is TO MAKE UP again (late enrollee)' : ' is ABSENT again')); return { ok: true };
+}
+// ---- Late enrollees (VIE, Dec 21): a cadet who became official after some TDs were held must make up those TDs.
+// They are never absences. A made-up TD shows M and counts in the attendance grade, with NO -6, and it is NOT counted in the limit of MK_MAX makeups.
+function lateMakeupList(token, sc) {
+  var w = mkWho_(token), ss = w.ss, c = ctx_(ss), inScope = scope_(w, sc || {}, true), out = [], cand = [];
+  cadets_(ss, true).filter(inScope).forEach(function (p) {
+    var sn = String(p['STUDENT NUMBER']).toUpperCase(), o = c.off[p['STUDENT NUMBER']] || c.off[sn]; if (!o || p['DROP TYPE']) return;
+    var a = c.att[p['STUDENT NUMBER']] || c.att[sn] || [], tds = [], mk = 0, pre = 0, lt = !!c.late[sn];
+    for (var i = 0; i < 15; i++) { if (!c.tds[i] || c.tds[i] >= o || c.tds[i] >= c.today) continue; pre++; var x = a[i] || ''; if (x === 'M') mk++; else if (x !== 'P' && x !== 'L') tds.push({ td: i + 1, date: c.tds[i] }); }
+    var row = { sn: p['STUDENT NUMBER'], name: p.NAME, unit: p.COMPANY + ' / ' + p.PLATOON, official: o, pre: pre, left: tds.length, done: mk, tds: tds };
+    if (lt) out.push(row); else if (pre && tds.length) cand.push(row);
+  });
+  var byN = function (a, b) { return b.left - a.left || (a.name < b.name ? -1 : 1); };
+  return { list: out.sort(byN).slice(0, 300), cand: cand.sort(byN).slice(0, 300), canTag: !!w.u.staff, locked: lockState_(ss).locked };
+}
+// Tag / untag a cadet as a late enrollee: Training Staff and Admins only (VIE, Dec 21: manual, never automatic).
+function lateTag(token, sn, on) {
+  var w = mkWho_(token), u = w.u, ss = w.ss; lockCheck_(); if (!u.staff) return { ok: false, msg: 'Only the Training Staff and the Admins can tag a late enrollee.' };
+  sn = String(sn || '').toUpperCase(); var p = person_(ss, sn); if (!p._row || p.ROLE !== 'CADET') return { ok: false, msg: 'Cadet not found.' };
+  var s = sh_(ss, 'Late Enrollees', LATE_HEAD), rows = objs_(s, LATE_HEAD).filter(function (r) { return String(r['STUDENT NUMBER']).toUpperCase() === sn; });
+  if (on) { if (rows.length) return { ok: true }; s.appendRow([p['STUDENT NUMBER'], p.NAME, byTag_(u), stamp_()]); log_(ss, 'MAKEUP', u.name, 'Tagged as late enrollee: ' + p.NAME); return { ok: true }; }
+  var done = objs_(sh_(ss, 'Makeup', MK_HEAD), MK_HEAD).some(function (r) { return String(r.SN).toUpperCase() === sn && r.STATUS === 'DONE' && mkLate_(r); });
+  if (done) return { ok: false, msg: 'Undo the late enrollee makeups of this cadet first (Makeups done list).' };
+  rows.sort(function (a, b) { return b._row - a._row; }).forEach(function (r) { delRow_(s, r._row); }); log_(ss, 'MAKEUP', u.name, 'Late enrollee tag removed: ' + p.NAME); return { ok: true };
+}
+function lateMakeupMark(token, sn, td, note) {
+  var w = mkWho_(token), u = w.u, ss = w.ss; lockCheck_(); td = Number(td); sn = String(sn || '').toUpperCase(); note = String(note || '').trim().slice(0, 200);
+  var p = person_(ss, sn); if (!p._row || p.ROLE !== 'CADET') return { ok: false, msg: 'Choose a cadet.' }; if (!scope_(w, {}, false)(p)) return { ok: false, msg: 'That cadet is not in your company.' };
+  var e = lateMakeupList(token).list.filter(function (x) { return String(x.sn).toUpperCase() === sn; })[0];
+  if (!e || !e.tds.some(function (x) { return x.td === td; })) return { ok: false, msg: 'TD ' + td + ' is not a TD this cadet has to make up (the cadet is not tagged as a late enrollee, the TD was not held before the cadet became official, or it is already made up).' };
+  var m = markAttendance(token, sn, td, {}, 'M'); if (!m.ok) return m;
+  sh_(ss, 'Makeup', MK_HEAD).appendRow([uid_(), stamp_(), p['STUDENT NUMBER'], p.NAME, (p.COMPANY || '') + ' / ' + (p.PLATOON || ''), td, MK_LATE + (note ? ': ' + note : ''), 'DONE', byTag_(u), stamp_(), '', note, byTag_(u), stamp_(), 'Late enrollee (official on ' + e.official + ')']);
+  mkTell_(ss, p, 'Makeup TD ' + td, byTag_(u) + ' marked the late enrollee makeup of ' + nmFmt_(p.NAME) + ' for TD ' + td + ' as done. It now shows M.'); log_(ss, 'MAKEUP', u.name, 'Late enrollee makeup done: TD ' + td + ' of ' + p.NAME); return { ok: true };
 }
 function makeupCreate(token, sn, td, reason) {
   var w = mkWho_(token), u = w.u, ss = w.ss; lockCheck_(); td = Number(td); reason = String(reason || '').trim(); sn = String(sn || '').toUpperCase();
@@ -4712,7 +4811,7 @@ function perfReport(token) {   // which calls were slow (over SLOW_MS) or hit a 
   return { slowMs: SLOW_MS, rows: Object.keys(G).map(function (k) { var g = G[k]; return { fn: g.fn, type: g.type, n: g.n, avg: g.n ? Math.round(g.sum / g.n) : 0, max: g.max, last: g.last }; }).sort(function (a, b) { return b.n * (b.avg || 1) - a.n * (a.avg || 1); }).slice(0, 25) };
 }
 listInquiryGroups = safeWrap_(listInquiryGroups); listInquiries = safeWrap_(listInquiries); myInquiries = safeWrap_(myInquiries); listVoice = safeWrap_(listVoice); myVoice = safeWrap_(myVoice);
-taskList = safeWrap_(taskList); makeupEligible = safeWrap_(makeupEligible); taskMates = safeWrap_(taskMates); makeupMark = safeWrap_(makeupMark); myCoccPeer = safeWrap_(myCoccPeer); myStaffEval = safeWrap_(myStaffEval); taskHome = safeWrap_(taskHome); taskTeam = safeWrap_(taskTeam); cocEvalResults = safeWrap_(cocEvalResults); gradeBoard = safeWrap_(gradeBoard); tdLive = safeWrap_(tdLive); taskThread = safeWrap_(taskThread); makeupList = safeWrap_(makeupList); makeupAbsent = safeWrap_(makeupAbsent); battalionView = safeWrap_(battalionView);
+taskList = safeWrap_(taskList); makeupEligible = safeWrap_(makeupEligible); lateMakeupList = safeWrap_(lateMakeupList); taskMates = safeWrap_(taskMates); makeupMark = safeWrap_(makeupMark); lateMakeupMark = safeWrap_(lateMakeupMark); lateTag = safeWrap_(lateTag); myCoccPeer = safeWrap_(myCoccPeer); myStaffEval = safeWrap_(myStaffEval); taskHome = safeWrap_(taskHome); taskTeam = safeWrap_(taskTeam); cocEvalResults = safeWrap_(cocEvalResults); gradeBoard = safeWrap_(gradeBoard); tdLive = safeWrap_(tdLive); taskThread = safeWrap_(taskThread); makeupList = safeWrap_(makeupList); makeupAbsent = safeWrap_(makeupAbsent); battalionView = safeWrap_(battalionView);
 unitOverview = safeWrap_(readOnce_(unitOverview));
 pollAll = safeWrap_(pollAll);
 perfReport = safeWrap_(perfReport); staffDashboard = readOnce_(staffDashboard); enrollSummary = readOnce_(enrollSummary); unitDashboard = safeWrap_(unitDashboard); annReaders = safeWrap_(annReaders); broadcastList = safeWrap_(broadcastList); specEvents = safeWrap_(specEvents); myChain = safeWrap_(myChain); reportPack = safeWrap_(reportPack); annInbox = safeWrap_(annInbox); notes = safeWrap_(notes);
@@ -4726,7 +4825,7 @@ cmdSave = safeWrap_(cmdSave);
 ascSave = safeWrap_(ascSave); cmdSave = safeWrap_(cmdSave); cocEvalInit = safeWrap_(cocEvalInit); cocEvalResults = safeWrap_(cocEvalResults); cocEvalSave = safeWrap_(cocEvalSave); confirmHardCopy = safeWrap_(confirmHardCopy); countSnap = safeWrap_(countSnap); deleteContent = safeWrap_(deleteContent); encodeList = safeWrap_(encodeList); enrollSummary = safeWrap_(enrollSummary);
 evalList = safeWrap_(evalList); evalSave = safeWrap_(evalSave); evalSubjects = safeWrap_(evalSubjects); finalizeTd = safeWrap_(finalizeTd); forgotPassword = safeWrap_(forgotPassword); formFile = safeWrap_(formFile); formSetupGet = safeWrap_(formSetupGet); formSetupSave = safeWrap_(formSetupSave); forwardCadet = safeWrap_(forwardCadet); getContent = safeWrap_(getContent);
 getPhotos = safeWrap_(getPhotos); getProfile = safeWrap_(getProfile); getRegInfo = safeWrap_(getRegInfo); gradeBoard = safeWrap_(gradeBoard); listAnnouncements = safeWrap_(listAnnouncements); listApprovals = safeWrap_(listApprovals); listContent = safeWrap_(listContent); listHardCopy = safeWrap_(listHardCopy); listInquiryGroups = safeWrap_(listInquiryGroups); listVoice = safeWrap_(listVoice);
-lockInfo = safeWrap_(lockInfo); login = safeWrap_(login); logout = safeWrap_(logout); makeupEligible = safeWrap_(makeupEligible); makeupList = safeWrap_(makeupList); makeupMark = safeWrap_(makeupMark); markAttendance = safeWrap_(markAttendance); mpCandidates = safeWrap_(mpCandidates); myCoccPeer = safeWrap_(myCoccPeer); myEvals = safeWrap_(myEvals); myInquiries = safeWrap_(myInquiries);
+lockInfo = safeWrap_(lockInfo); login = safeWrap_(login); logout = safeWrap_(logout); makeupEligible = safeWrap_(makeupEligible); lateMakeupList = safeWrap_(lateMakeupList); makeupList = safeWrap_(makeupList); makeupMark = safeWrap_(makeupMark); lateMakeupMark = safeWrap_(lateMakeupMark); lateTag = safeWrap_(lateTag); markAttendance = safeWrap_(markAttendance); mpCandidates = safeWrap_(mpCandidates); myCoccPeer = safeWrap_(myCoccPeer); myEvals = safeWrap_(myEvals); myInquiries = safeWrap_(myInquiries);
 myStaffEval = safeWrap_(myStaffEval); myStatus = safeWrap_(myStatus); myVoice = safeWrap_(myVoice); notes = safeWrap_(notes); notesSeen = safeWrap_(notesSeen); officerList = safeWrap_(officerList); officerMark = safeWrap_(officerMark); officerReport = safeWrap_(officerReport); officerSheet = safeWrap_(officerSheet); officerTickSave = safeWrap_(officerTickSave); overview = safeWrap_(overview);
 plAttInit = safeWrap_(plAttInit); plAttSave = safeWrap_(plAttSave); platoonLeaderSet = safeWrap_(platoonLeaderSet); platoonView = safeWrap_(platoonView); postAnnouncement = safeWrap_(postAnnouncement); removeAptitude = safeWrap_(removeAptitude); reopenHardCopy = safeWrap_(reopenHardCopy);
 repClose = safeWrap_(repClose);
@@ -4755,7 +4854,7 @@ function errorLog(token) {
   return v.reverse().map(function (r) { return { on: tsx_(r[0]), fn: r[1], by: r[2], type: r[3], msg: r[4], ms: r[5], detail: r[6] }; });
 }
 listInquiryGroups = safeWrap_(listInquiryGroups); listInquiries = safeWrap_(listInquiries); myInquiries = safeWrap_(myInquiries); listVoice = safeWrap_(listVoice); myVoice = safeWrap_(myVoice);
-taskList = safeWrap_(taskList); makeupEligible = safeWrap_(makeupEligible); taskMates = safeWrap_(taskMates); makeupMark = safeWrap_(makeupMark); myCoccPeer = safeWrap_(myCoccPeer); myStaffEval = safeWrap_(myStaffEval); taskHome = safeWrap_(taskHome); taskTeam = safeWrap_(taskTeam); cocEvalResults = safeWrap_(cocEvalResults); gradeBoard = safeWrap_(gradeBoard); tdLive = safeWrap_(tdLive); taskThread = safeWrap_(taskThread); makeupList = safeWrap_(makeupList); makeupAbsent = safeWrap_(makeupAbsent); battalionView = safeWrap_(battalionView);
+taskList = safeWrap_(taskList); makeupEligible = safeWrap_(makeupEligible); lateMakeupList = safeWrap_(lateMakeupList); taskMates = safeWrap_(taskMates); makeupMark = safeWrap_(makeupMark); lateMakeupMark = safeWrap_(lateMakeupMark); lateTag = safeWrap_(lateTag); myCoccPeer = safeWrap_(myCoccPeer); myStaffEval = safeWrap_(myStaffEval); taskHome = safeWrap_(taskHome); taskTeam = safeWrap_(taskTeam); cocEvalResults = safeWrap_(cocEvalResults); gradeBoard = safeWrap_(gradeBoard); tdLive = safeWrap_(tdLive); taskThread = safeWrap_(taskThread); makeupList = safeWrap_(makeupList); makeupAbsent = safeWrap_(makeupAbsent); battalionView = safeWrap_(battalionView);
 unitOverview = safeWrap_(readOnce_(unitOverview)); staffDashboard = readOnce_(staffDashboard); enrollSummary = readOnce_(enrollSummary); unitDashboard = safeWrap_(unitDashboard); annReaders = safeWrap_(annReaders); broadcastList = safeWrap_(broadcastList); specEvents = safeWrap_(specEvents); myChain = safeWrap_(myChain); reportPack = safeWrap_(reportPack); annInbox = safeWrap_(annInbox); notes = safeWrap_(notes);
 // Speed: these screens only READ, so each big sheet is read from Google once per request (see readOnce_).
 annReaders = readOnce_(annReaders); aptList = readOnce_(aptList); broadcastList = readOnce_(broadcastList); encodeList = readOnce_(encodeList); evalList = readOnce_(evalList); evalSubjects = readOnce_(evalSubjects); getContent = readOnce_(getContent); listAnnouncements = safeWrap_(readOnce_(listAnnouncements)); listApprovals = readOnce_(listApprovals); listContent = readOnce_(listContent); listInquiryGroups = readOnce_(listInquiryGroups); listVoice = readOnce_(listVoice); makeupList = readOnce_(makeupList); mpCandidates = readOnce_(mpCandidates); myCoccPeer = readOnce_(myCoccPeer); myInquiries = readOnce_(myInquiries); myStaffEval = readOnce_(myStaffEval); myVoice = readOnce_(myVoice); notes = readOnce_(notes); officerReport = readOnce_(officerReport); officerSheet = readOnce_(officerSheet); overview = safeWrap_(readOnce_(overview)); plAttInit = readOnce_(plAttInit); shoutWall = readOnce_(shoutWall); squadList = readOnce_(squadList); surveyResults = readOnce_(surveyResults); taskGivers = readOnce_(taskGivers); taskList = readOnce_(taskList); taskOfficers = readOnce_(taskOfficers); taskThread = readOnce_(taskThread); tdSheet = readOnce_(tdSheet); tickInit = readOnce_(tickInit); unitDashboard = readOnce_(unitDashboard);
