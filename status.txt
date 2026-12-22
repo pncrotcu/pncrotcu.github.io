@@ -1,0 +1,129 @@
+AER                              507
+PERSONNEL                        15
+Photos                           1
+Accounts                         523
+ATTENDANCE                       508
+Time In-Out                      1121
+Weekday Reports                  7
+Reporting Setup                  6
+Special Attendance               1
+APTITUDE LOG                     61
+QUIZ-EXAM LOG                    1
+Confirmations                    10
+Announcements                    3
+Voice                            8
+Inquiries                        46
+Messages                         97
+Admins                           5
+Content                          3
+Tasks                            16
+Officer Attendance               6
+Staff Attendance                 10
+Evaluations                      1
+TS Survey                        1
+TS Eval Setup                    1
+Activity Log                     6181
+Scan Log                         2103
+Notices                          584
+TD Schedule                      16
+CODES                            40
+GRADES                           487
+Roster of Cadets                 505
+List of Beneficiaries            505
+Cadet Profile                    1
+Officers & Staff                 1
+Photo Files                      472
+Deleted Accounts                 5
+SLOTS                            40
+Email Log                        1023
+Holidays                         1
+Import Undo                      1
+Lectures                         5
+Lecture Attendance               38
+Error Log                        1008
+Mail Queue                       453
+Form Setup                       9
+Ann Reads                        793
+Unit Seen                        487
+Data Lock                        1
+Count Snapshots                  6
+Unit Survey                      1
+Commandant Survey                1
+Makeup                           1
+Broadcast                        1
+Tab Seen                         561
+Notif Seen                       21
+Notifications                    91
+Special Events                   1
+Mail Opens                       1
+Asst Commandant Survey           1
+Task Comments                    4
+Shout Reactions                  13
+Sign-up Setup                    2
+Sign-ups                         236
+Late Enrollees                   1
+
+== Tasks ==
+header: ['ID', 'CREATED', 'ASSIGNED BY', 'ASSIGNED BY SN', 'OFFICER SN', 'OFFICER NAME', 'COMPANY', 'TITLE', 'DETAILS', 'DATE ASSIGNED', 'DUE DATE', 'STATUS', 'PROGRESS', 'ACCOMPLISHMENT', 'SUBMITTED ON', 'VERIFIED BY', 'VERIFIED ON', 'REMARKS', 'PARENT ID', 'ENTERED BY', 'TEAM ID', 'TEAM ROLE', 'ACKNOWLEDGED ON']
+rows: 15 row lengths: {18: 5, 23: 2, 22: 8}
+  ID                 {'str': 15}
+  CREATED            {'str': 15}
+  ASSIGNED BY        {'str': 15}
+  ASSIGNED BY SN     {'str': 15}
+  OFFICER SN         {'str': 15}
+  OFFICER NAME       {'str': 15}
+  COMPANY            {'str': 15}
+  TITLE              {'str': 15}
+  DETAILS            {'str': 9, 'empty': 6}
+  DATE ASSIGNED      {'str': 15}
+  DUE DATE           {'str': 15}
+  STATUS             {'str': 15}
+  PROGRESS           {'num': 15}
+  ACCOMPLISHMENT     {'empty': 12, 'str': 3}
+  SUBMITTED ON       {'empty': 12, 'str': 3}
+  VERIFIED BY        {'empty': 12, 'str': 3}
+  VERIFIED ON        {'empty': 12, 'str': 3}
+  REMARKS            {'empty': 12, 'str': 3}
+  PARENT ID          {'null': 5, 'empty': 10}
+  ENTERED BY         {'null': 5, 'empty': 10}
+  TEAM ID            {'null': 5, 'empty': 2, 'str': 8}
+  TEAM ROLE          {'null': 5, 'empty': 2, 'str': 8}
+  ACKNOWLEDGED ON    {'null': 13, 'str': 2}
+ID samples (masked shape): ['xxxxxxxx:str', 'xxxxxxxx:str', 'xxxxxxxx:str', 'xxxxxxxx:str', 'xxxxxxxx:str']
+with PARENT ID: 0 parent found (as text): 0 parent found (exact): 0
+STATUS: {'ASSIGNED': 12, 'VERIFIED': 3}
+TEAM ROLE: {'None': 5, '': 2, 'LEADER': 3, 'MEMBER': 5}
+dup IDs: 0
+
+== Error Log (not SLOW, last 40, masked) ==
+by fn/type (last 400): {'/SLOW': 215, 'pollAll/SLOW': 122, 'login/SLOW': 42, 'savePhoto/SLOW': 1, 'squadView/SLOW': 3, 'calendarInfo/SLOW': 4, 'myInquiries/SLOW': 1, 'getRegInfo/SLOW': 1, 'unitDashboard/SLOW': 1, 'myChain/SLOW': 1, 'replyCadet/SLOW': 3, 'getPhotos/SLOW': 1, 'listInquiryGroups/SLOW': 1, 'platoonView/SLOW': 3, 'repToday/SLOW': 1}
+
+== Positions (PERSONNEL, by role) ==
+  role=STAFF class= approved= batt='' company='' platoon='' unit2='' position='ADMIN NCO'
+  role=STAFF class= approved=YES batt='' company='' platoon='' unit2='' position='S7 ( CIVIL-MILITARY OPERATIONS ) / TRAINING STAFF NCO'
+  role=STAFF class= approved=YES batt='' company='' platoon='' unit2='' position='CORPS EXECUTIVE OFFICER / CORPS PERSONNEL'
+  role=STAFF class= approved=YES batt='' company='' platoon='' unit2='' position='TACTICAL NCO'
+  role=STAFF class= approved=YES batt='' company='' platoon='' unit2='' position='S4 ( LOGISTICS ) / TRAINING STAFF NCO'
+  role=STAFF class= approved=YES batt='' company='' platoon='' unit2='' position='ADMIN NCO'
+  role=STAFF class= approved=YES batt='' company='' platoon='' unit2='' position='ADMIN NCO'
+  role=OFFICER class=2ND approved=YES batt='1ST' company='ALPHA' platoon='' unit2='' position='S1 ( PERSONNEL ) / S7 ( CIVIL-MILITARY OPERATIONS )'
+  role=OFFICER class=2ND approved=YES batt='2ND' company='ECHO' platoon='' unit2='' position='S3 ( OPERATIONS AND TRAINING ) / S4 ( LOGISTICS )'
+  role=OFFICER class=2ND approved=YES batt='1ST' company='BRAVO' platoon='' unit2='' position='S3 ( OPERATIONS AND TRAINING )'
+  role=STAFF class= approved=YES batt='' company='' platoon='' unit2='' position='S2 ( INTELLIGENCE )'
+  role=STAFF class= approved=YES batt='' company='' platoon='' unit2='' position='CORPS COMMANDER'
+  role=STAFF class= approved=YES batt='' company='' platoon='' unit2='' position='TRAINING STAFF NCO / TACTICAL NCO'
+  role=STAFF class= approved=YES batt='' company='' platoon='' unit2='' position='TACTICAL NCO'
+
+== pend ==
+  TD row: ['TD', 'DATE (yyyy-mm-dd)', 'TERM']
+  TD row: [1, '2026-12-05', 'Prelim']
+  TD row: [2, '2026-12-12', 'Prelim']
+  TD row: [3, '2026-12-19', 'Prelim']
+  TD row: [4, '', 'Midterm']
+  TD row: [5, '', 'Midterm']
+  registered cadets: 506 | pending (not active, not dropped): 20 | pending with NO hard copy (would be dropped on TD 4): 20
+  DROP TYPE counts: {}
+  DROPPED BY AUTO + UNOFFICIALLY DROPPED: 0
+  Pending Reminders rows: 0
+PROJECT CHECK: SAME as eibacyfgqyhnbgynirqr
+Tue Dec 22 13:39:08 UTC 2026
